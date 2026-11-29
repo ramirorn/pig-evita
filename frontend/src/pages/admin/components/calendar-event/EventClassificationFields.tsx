@@ -3,7 +3,7 @@
 // ===========================================
 import type { CalendarEventFormApi } from './useCalendarEventForm';
 import { useAllDisciplines } from '@/hooks/useDisciplines';
-import { useVenues } from '@/hooks/useVenues';
+import { useAllVenues } from '@/hooks/useVenues';
 import { STAGE_LABELS } from '@/lib/constants';
 
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -26,7 +26,7 @@ export function EventClassificationFields({ form }: { form: CalendarEventFormApi
   // El selector recorre la paginación hasta el final (S06): con el hook
   // paginado ofrecía como mucho 20 opciones y la 21 era inelegible.
   const { data: disciplinesData } = useAllDisciplines({ isActive: true });
-  const { data: venuesData } = useVenues({ isActive: true });
+  const { data: venuesData } = useAllVenues({ isActive: true });
 
   return (
     <>
@@ -109,7 +109,7 @@ export function EventClassificationFields({ form }: { form: CalendarEventFormApi
               </FormControl>
               <SelectContent>
                 <SelectItem value="none">Sin sede asignada</SelectItem>
-                {(venuesData?.data || []).map((v) => (
+                {(venuesData ?? []).map((v) => (
                   <SelectItem key={v.id} value={v.id}>
                     {v.name} — {v.locality} {v.address ? `(${v.address})` : ''}
                   </SelectItem>

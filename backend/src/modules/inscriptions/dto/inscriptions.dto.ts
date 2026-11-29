@@ -16,6 +16,7 @@ import {
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -91,6 +92,28 @@ export class CreateInscriptionDto {
   @IsOptional()
   @IsUUID('4', { message: 'ID de equipo inválido' })
   teamId?: string;
+
+  // --- DNI (obligatorio, se sube antes por POST /documents/staging) ---
+  // El validador es opcional a propósito: la presencia y la validez las
+  // controla el service, que sabe nombrar a la persona ("Falta el DNI
+  // (frente) de Juan Pérez") en vez de devolver un genérico por campo.
+  @ApiProperty({
+    description:
+      'Token del DNI (frente) devuelto por POST /documents/staging. Obligatorio',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  dniFrenteToken?: string;
+
+  @ApiProperty({
+    description:
+      'Token del DNI (dorso) devuelto por POST /documents/staging. Obligatorio',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  dniDorsoToken?: string;
 }
 
 // ===========================================
@@ -193,6 +216,28 @@ export class CreateTeamMemberInscriptionDto {
   @IsOptional()
   @IsBoolean()
   isCaptain?: boolean;
+
+  // --- DNI (obligatorio, se sube antes por POST /documents/staging) ---
+  // El validador es opcional a propósito: la presencia y la validez las
+  // controla el service, que sabe nombrar a la persona ("Falta el DNI
+  // (frente) de Juan Pérez") en vez de devolver un genérico por campo.
+  @ApiProperty({
+    description:
+      'Token del DNI (frente) devuelto por POST /documents/staging. Obligatorio',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  dniFrenteToken?: string;
+
+  @ApiProperty({
+    description:
+      'Token del DNI (dorso) devuelto por POST /documents/staging. Obligatorio',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  dniDorsoToken?: string;
 }
 
 export class CreateTeamInscriptionDto {

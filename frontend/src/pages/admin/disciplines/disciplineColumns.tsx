@@ -9,6 +9,7 @@ import type { DataTableColumn } from '@/components/shared/DataTable';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DisciplineIcon } from '@/components/shared/DisciplineIcon';
 import { etiquetaEnum, rangoJugadores } from '@/lib/format';
 
 interface DisciplineColumnActions {
@@ -29,7 +30,14 @@ export function createDisciplineColumns({ onEdit, onDelete }: DisciplineColumnAc
       rowHeader: true,
       className: 'font-medium text-primary-900',
       headClassName: 'min-w-[180px]',
-      cell: (discipline) => discipline.name,
+      cell: (discipline) => (
+        <span className="inline-flex items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-700">
+            <DisciplineIcon discipline={discipline} className="h-4 w-4" />
+          </span>
+          {discipline.name}
+        </span>
+      ),
     },
     {
       id: 'type',

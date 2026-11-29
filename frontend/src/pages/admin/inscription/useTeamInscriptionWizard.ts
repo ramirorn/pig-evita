@@ -7,12 +7,22 @@ import { DisciplineType, type TeamInscriptionResult } from '@/types';
 import { useAllDisciplines } from '@/hooks/useDisciplines';
 import { useAllCategories } from '@/hooks/useCategories';
 import { useCreateTeamInscription } from '@/hooks/useInscriptions';
+import { useNow } from '@/hooks/useNow';
+import {
+  countWithoutDni,
+  describeMembersWithoutDni,
+  isDniReady,
+  withStagedSide,
+  type StagedFileRef,
+  type StagedSide,
+} from '@/lib/documents/dniStaging';
 import { teamInscriptionSchema, type TeamMemberValues } from '@/schemas';
 import { getFriendlyError } from '@/lib/utils';
 import { logError } from '@/lib/logger';
 import {
   aPayloadPlantel,
   aplicarIntegrante,
+  conservarDni,
   contarPlantel,
   extraerDnisEnConflicto,
   leerPlantelRequerido,
@@ -105,6 +115,12 @@ export function useTeamInscriptionWizard() {
   const faltaConfigurarPlantel = plantelSinConfigurar(selectedDiscipline);
 
   const conteo = useMemo(() => contarPlantel(integrantes), [integrantes]);
+  // El DNI de cada integrante es obligatorio y vence a las 2 h: se mira con un
+  // reloj que avanza, así un plantel que quedó abierto no se envía con tokens
+  // muertos.
+  const now = useNow();
+  const sinDni = useMemo(() => countWithoutDni(integrantes, now), [integrantes, now]);
+  const dniCompleto = integrantes.length > 0 && sinDni === 0;
   const completo = plantelRequerido ? plantelCompleto(integrantes, plantelRequerido) : false;
 
   // ===========================================
@@ -240,11 +256,13 @@ export function useTeamInscriptionWizard() {
 
       if (!resultadoValidacion.ok) return resultadoValidacion.mensaje;
 
-      const siguiente = aplicarIntegrante(
-        integrantes,
+      // La ficha no incluye el DNI subido: se conserva el de antes, salvo que
+      // haya cambiado el número (esas fotos eran de otra persona).
+      const integranteFinal = conservarDni(
         resultadoValidacion.integrante,
-        editandoId ?? undefined,
+        integrantes.find((actual) => actual.id === editandoId),
       );
+      const siguiente = aplicarIntegrante(integrantes, integranteFinal, editandoId ?? undefined);
       setIntegrantes(siguiente);
       // Una ficha corregida deja de estar marcada: el conflicto que reportó el
       // backend era sobre los datos viejos.
@@ -253,6 +271,25 @@ export function useTeamInscriptionWizard() {
       return null;
     },
     [selectedCategory, plantelRequerido, integrantes, editandoId],
+  );
+
+  /** Frente o dorso de un integrante; se aplica sobre lo último (se pueden subir a la vez). */
+  const cambiarDniIntegrante = useCallback(
+    (id: string, side: StagedSide, file: StagedFileRef | null) => {
+      setIntegrantes((actuales) =>
+        actuales.map((integrante) =>
+          integrante.id === id
+            ? {
+                ...integrante,
+                dniFiles: withStagedSide(integrante.dniFiles, side, file),
+              }
+            : integrante,
+        ),
+      );
+      // Subir lo que faltaba levanta la marca de "sin DNI" de esa fila.
+      setIdsConProblema((ids) => ids.filter((otro) => otro !== id));
+    },
+    [],
   );
 
   const iniciarEdicion = useCallback((id: string) => setEditandoId(id), []);
@@ -279,9 +316,14 @@ export function useTeamInscriptionWizard() {
       toast.error('Poné el nombre del equipo antes de confirmar');
       return;
     }
+    const faltaDni = describeMembersWithoutDni(countWithoutDni(integrantes, Date.now()));
+    if (faltaDni) {
+      toast.error(`${faltaDni} Subí el DNI (frente y dorso) de cada integrante.`);
+      return;
+    }
     setEditandoId(null);
     irAPaso(3);
-  }, [plantelRequerido, completo, conteo.titulares, equipo.teamName, irAPaso]);
+  }, [plantelRequerido, completo, conteo.titulares, equipo.teamName, integrantes, irAPaso]);
 
   const volverAlPlantel = useCallback(() => irAPaso(2), [irAPaso]);
 
@@ -318,6 +360,20 @@ export function useTeamInscriptionWizard() {
       } else {
         setErrorEnvio(problema?.message ?? 'Revisá los datos del equipo');
       }
+      irAPaso(2);
+      return;
+    }
+
+    // El DNI vence a las 2 h: si el plantel quedó abierto mucho tiempo, los
+    // tokens pueden estar muertos. Se marca a quién le falta y se vuelve al
+    // paso 2 en vez de gastar un request que el servidor va a rechazar.
+    const ahora = Date.now();
+    const sinDniListo = integrantes.filter((integrante) => !isDniReady(integrante.dniFiles, ahora));
+    if (sinDniListo.length > 0) {
+      setIdsConProblema(sinDniListo.map((integrante) => integrante.id));
+      setErrorEnvio(
+        `${describeMembersWithoutDni(sinDniListo.length)} Subí (o volvé a subir, si venció) el DNI de cada uno.`,
+      );
       irAPaso(2);
       return;
     }
@@ -406,6 +462,9 @@ export function useTeamInscriptionWizard() {
     integrantes,
     conteo,
     completo,
+    sinDni,
+    dniCompleto,
+    cambiarDniIntegrante,
     editandoId,
     idsConProblema,
     agregarIntegrante,

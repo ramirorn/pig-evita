@@ -29,7 +29,16 @@ export interface CreateVenuePayload {
   isActive?: boolean;
 }
 
-export type UpdateVenuePayload = Partial<CreateVenuePayload>;
+/**
+ * En la edición `null` vacía el campo (capacidad y coordenadas son opcionales):
+ * omitirlo lo dejaba como estaba, así que borrar el dato en el formulario no
+ * se guardaba.
+ */
+export type UpdateVenuePayload = Partial<Omit<CreateVenuePayload, 'capacity' | 'latitude' | 'longitude'>> & {
+  capacity?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+};
 
 export interface UploadVenueImageOptions {
   /** Avance de la subida en bytes; `total` puede faltar si el navegador no lo sabe. */

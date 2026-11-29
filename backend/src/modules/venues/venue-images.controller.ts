@@ -9,7 +9,6 @@ import {
   Delete,
   Get,
   Param,
-  ParseUUIDPipe,
   Post,
   Res,
   UploadedFile,
@@ -39,6 +38,7 @@ import { enviarImagen } from '../images/image.util';
 import { UploadVenueImageDto } from './dto';
 import { VenueImagesService } from './venue-images.service';
 import { VenuesService } from './venues.service';
+import { ParseUuidFormatPipe } from './uuid-format';
 import { ScopeService } from '../../common/scope';
 import type { JwtPayload } from '../auth/interfaces';
 
@@ -86,7 +86,7 @@ export class VenueImagesController {
   })
   @ApiResponse({ status: 422, description: 'La imagen supera los 5 MB' })
   async upload(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', ParseUuidFormatPipe) id: string,
     @UploadedFile(ImageSignaturePipe) file: Express.Multer.File,
     @CurrentUser() actor: JwtPayload,
   ) {
@@ -112,7 +112,7 @@ export class VenueImagesController {
   @ApiResponse({ status: 403, description: 'Rol sin permiso VENUE_MANAGE' })
   @ApiResponse({ status: 404, description: 'Sede no encontrada' })
   async remove(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', ParseUuidFormatPipe) id: string,
     @CurrentUser() actor: JwtPayload,
   ) {
     await this.asegurarAlcance(id, actor);
@@ -132,7 +132,7 @@ export class VenueImagesController {
   @ApiResponse({ status: 200, description: 'Bytes de la imagen' })
   @ApiResponse({ status: 404, description: 'Sede no encontrada o sin foto' })
   async getImage(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', ParseUuidFormatPipe) id: string,
     @Res() res: Response,
   ): Promise<void> {
     const imagen = await this.venueImages.getImage(id);

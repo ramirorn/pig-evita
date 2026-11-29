@@ -68,15 +68,22 @@ export const textoObligatorio = (min: number, max: number, mensajeMin: string, e
 export const nullishAVacio = (valor: string | null | undefined): string => (valor === null || valor === undefined ? '' : valor);
 
 /**
+ * Entrada de los campos de texto opcionales: `string | null | undefined` (tal
+ * como la tipa el formulario) normalizada a `string`. Con `z.preprocess` el
+ * tipo de ENTRADA del schema quedaba `unknown` y react-hook-form (que usa el
+ * tipo de entrada) dejaba esos campos como `unknown`.
+ */
+export const entradaTextoOpcional = z.string().nullish().transform(nullishAVacio);
+
+/**
  * Texto opcional que llega como `''` desde los inputs controlados.
  * Se normaliza a `undefined` para que el backend lo trate como ausente:
  * `@IsOptional()` de class-validator sólo saltea `null`/`undefined`, así que un
  * `''` enviado a un campo con `@IsEmail()` devuelve 400.
  */
 export const textoOpcional = (max: number, entidad: string) =>
-  z
-    .preprocess(
-      nullishAVacio,
+  entradaTextoOpcional
+    .pipe(
       z
         .string()
         .trim()
@@ -99,9 +106,8 @@ export const emailObligatorio = () =>
 
 /** Email opcional: acepta vacío y lo manda como ausente. */
 export const emailOpcional = () =>
-  z
-    .preprocess(
-      nullishAVacio,
+  entradaTextoOpcional
+    .pipe(
       z
         .string()
         .trim()
@@ -126,9 +132,8 @@ const MIN_PHONE = 8;
 const MAX_PHONE = 20;
 
 export const telefonoOpcional = () =>
-  z
-    .preprocess(
-      nullishAVacio,
+  entradaTextoOpcional
+    .pipe(
       z
         .string()
         .trim()
@@ -190,9 +195,8 @@ export function esFechaDeCalendario(valor: string): boolean {
 
 /** Fecha opcional que puede venir vacía desde el formulario. */
 export const fechaOpcional = (mensaje: string) =>
-  z
-    .preprocess(
-      nullishAVacio,
+  entradaTextoOpcional
+    .pipe(
       z
         .string()
         .trim()

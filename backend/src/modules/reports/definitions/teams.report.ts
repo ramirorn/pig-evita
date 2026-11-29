@@ -12,6 +12,7 @@ import {
   paginateByCursor,
 } from '../../../common/prisma/batch-pagination';
 import type { EspecificacionReporte, TeamReportFilters } from '../report.types';
+import { igualSinMayusculas } from '../report-filter-options';
 import { ReportContext, TAMANIO_LOTE } from './report-context';
 
 const HEADERS = [
@@ -33,10 +34,10 @@ export function teamsReport(
   if (filters?.disciplineId) where.disciplineId = filters.disciplineId;
   if (filters?.categoryId) where.categoryId = filters.categoryId;
   if (filters?.department) {
-    where.department = { contains: filters.department, mode: 'insensitive' };
+    where.department = igualSinMayusculas(filters.department);
   }
   if (filters?.locality) {
-    where.locality = { contains: filters.locality, mode: 'insensitive' };
+    where.locality = igualSinMayusculas(filters.locality);
   }
 
   const whereInScope = ScopeService.conAlcance(where, scope.whereTeam(alcance));

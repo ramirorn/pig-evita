@@ -7,12 +7,14 @@ import {
   IsEnum,
   IsInt,
   IsNotEmpty,
+  IsIn,
   IsOptional,
   IsString,
   Min,
 } from 'class-validator';
 import { ToBoolean } from '../../../common/transformers';
 import { DisciplineType, ResultType } from '@prisma/client';
+import { DISCIPLINE_ICON_KEYS } from '../discipline-icons';
 import { PaginationQueryDto, SortableBy } from '../../../common/dto';
 
 export class CreateDisciplineDto {
@@ -75,6 +77,17 @@ export class CreateDisciplineDto {
   @IsInt({ message: 'La cantidad de suplentes debe ser un número entero' })
   @Min(0, { message: 'La cantidad de suplentes no puede ser negativa' })
   maxSuplentes?: number;
+
+  @ApiPropertyOptional({
+    description: 'Clave del icono de la disciplina',
+    enum: DISCIPLINE_ICON_KEYS,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsIn(DISCIPLINE_ICON_KEYS, {
+    message: 'El icono elegido no es válido. Elegí uno de la lista.',
+  })
+  icon?: string | null;
 
   @ApiPropertyOptional({ description: 'Orden de visualización' })
   @IsOptional()
@@ -144,6 +157,13 @@ export class DisciplineResponseDto {
     example: 5,
   })
   maxSuplentes: number | null;
+
+  @ApiPropertyOptional({
+    description: 'Clave del icono elegido (null ⇒ el frontend lo deduce del nombre)',
+    enum: DISCIPLINE_ICON_KEYS,
+    nullable: true,
+  })
+  icon: string | null;
 
   @ApiProperty({ description: 'Activa o inactiva' })
   isActive: boolean;

@@ -10,9 +10,15 @@ import {
   type ReactNode,
 } from 'react';
 import { authApi, type LoginPayload } from '@/api/auth.api';
-import { clearAccessToken, onSessionExpired } from '@/api/client';
+import { classifyRefreshError, clearAccessToken, onSessionExpired } from '@/api/client';
 import { resetQueryCache } from '@/lib/queryClient';
-import { convieneRestaurarSesion, marcarSesion, olvidarSesion } from '@/lib/sessionHint';
+import {
+  convieneRestaurarSesion,
+  huboSesionPrevia,
+  marcarSesion,
+  olvidarSesion,
+} from '@/lib/sessionHint';
+import { clearSessionEnd, recordSessionEnd } from '@/store/sessionEndReason';
 import {
   cerrarSesionBorradorPlantel,
   fijarDuenioBorradorPlantel,
@@ -73,10 +79,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Antes de `setUser`: el wizard de planteles lee su borrador al montar.
         fijarDuenioBorradorPlantel(profile.id);
         if (!cancelled) setUser(profile);
-      } catch {
-        // Sin cookie válida: sesión anónima.
+      } catch (error) {
+        const tuvoSesion = huboSesionPrevia();
+        const falla = classifyRefreshError(error);
         clearAccessToken();
-        olvidarSesion();
+        if (falla === 'transient') {
+          // Sin red / 429 / 5xx: no sabemos si la sesión sigue viva. NO se
+          // olvida la marca (la cookie puede estar perfectamente vigente y el
+          // próximo intento la recupera), sólo se avisa si había sesión.
+          if (tuvoSesion) recordSessionEnd('network');
+        } else {
+          // El servidor dijo que no hay sesión: eso sí es definitivo.
+          olvidarSesion();
+          if (tuvoSesion) recordSessionEnd(falla);
+        }
         if (!cancelled) setUser(null);
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -129,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // usuario en este navegador, el del anterior se borra acá, antes de que
     // el wizard pueda leerlo.
     fijarDuenioBorradorPlantel(response.user.id);
+    clearSessionEnd();
     marcarSesion();
     setUser(response.user);
 

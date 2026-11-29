@@ -21,6 +21,7 @@ import { AuthTokensService, identityOf } from './auth-tokens.service';
 import { LoginDto, AuthResponseDto } from './dto';
 import { parseDurationToMs } from './auth.cookies';
 import { BloqueoPorCuenta } from './login-lockout';
+import { RefreshGrace } from './refresh-grace';
 import {
   DEFAULT_LOGIN_LOCKOUT_MAX_ATTEMPTS,
   DEFAULT_LOGIN_LOCKOUT_WINDOW,
@@ -50,6 +51,12 @@ export interface AuthRequestContext {
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly bloqueo: BloqueoPorCuenta;
+
+  /** Gracia de la rotación: ver `refresh-grace.ts` para el compromiso. */
+  private readonly graciaRefresh = new RefreshGrace<{
+    accessToken: string;
+    refreshToken: string;
+  }>();
 
   /**
    * Hash Argon2 de un valor aleatorio, contra el que se verifica la contraseña
@@ -186,6 +193,62 @@ export class AuthService {
     userId: string,
     refreshToken: string,
     context: AuthRequestContext = {},
+    inicioSesion?: number,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
+    // Gracia ante repeticiones benignas del MISMO token (recarga que abortó la
+    // respuesta, pestañas simultáneas, red caída a mitad de respuesta): se
+    // devuelve el sucesor ya emitido en lugar de leerlo como robo.
+    const clave = this.graciaRefresh.clave(refreshToken);
+    const ua = context.userAgent ?? null;
+    const previa = this.graciaRefresh.obtener(clave, ua);
+    if (previa) {
+      const reutilizado = await this.sucesorVigente(userId, previa);
+      if (reutilizado) return reutilizado;
+    }
+
+    const rotacion = this.rotarRefresh(
+      userId,
+      refreshToken,
+      context,
+      inicioSesion,
+    );
+    this.graciaRefresh.guardar(clave, rotacion, ua);
+    try {
+      return await rotacion;
+    } catch (error) {
+      // Una rotación fallida (reuso, vencida) no deja gracia para nadie.
+      this.graciaRefresh.olvidar(clave, rotacion);
+      throw error;
+    }
+  }
+
+  /**
+   * El sucesor ya emitido sólo se vuelve a entregar si sigue siendo la sesión
+   * vigente: tras un logout, una revocación o una rotación posterior ya no
+   * vale y el pedido sigue por el camino normal (que lo trata como reuso).
+   */
+  private async sucesorVigente(
+    userId: string,
+    previa: Promise<{ accessToken: string; refreshToken: string }>,
+  ): Promise<{ accessToken: string; refreshToken: string } | null> {
+    let tokens: { accessToken: string; refreshToken: string };
+    try {
+      tokens = await previa;
+    } catch {
+      return null;
+    }
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive || !user.refreshToken) return null;
+    const vigente = await argon2
+      .verify(user.refreshToken, tokens.refreshToken)
+      .catch(() => false);
+    return vigente ? tokens : null;
+  }
+
+  private async rotarRefresh(
+    userId: string,
+    refreshToken: string,
+    context: AuthRequestContext,
     inicioSesion?: number,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     const user = await this.prisma.user.findUnique({

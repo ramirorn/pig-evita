@@ -31,6 +31,8 @@ export interface CreateDisciplinePayload {
    */
   titulares?: number | null;
   maxSuplentes?: number | null;
+  /** Clave del icono; `null` lo quita (en un PATCH, ausente = no tocar). */
+  icon?: string | null;
   isActive?: boolean;
   sortOrder?: number;
 }

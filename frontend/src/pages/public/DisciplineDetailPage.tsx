@@ -1,5 +1,6 @@
 import { useParams, useNavigate } from 'react-router';
-import { Trophy, ArrowLeft, Loader2, Users, FileText } from 'lucide-react';
+import { DisciplineIcon } from '@/components/shared/DisciplineIcon';
+import { ArrowLeft, Loader2, Users, FileText } from 'lucide-react';
 import { useDiscipline } from '@/hooks/useDisciplines';
 import { useAllCategories } from '@/hooks/useCategories';
 import { Button } from '@/components/ui/button';
@@ -47,11 +48,11 @@ export function DisciplineDetailPage() {
 
       <div className="card p-8 md:p-12 mb-8 bg-gradient-to-br from-primary-900 to-primary-700 text-white overflow-hidden relative">
         <div className="absolute -right-20 -top-20 opacity-10">
-          <Trophy className="w-96 h-96" />
+          <DisciplineIcon discipline={discipline} className="w-96 h-96" />
         </div>
         <div className="relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 text-white text-sm font-medium mb-4 backdrop-blur-sm">
-            <Trophy className="w-4 h-4" />
+            <DisciplineIcon discipline={discipline} className="w-4 h-4" />
             {etiquetaEnum(DISCIPLINE_TYPE_LABELS, discipline.type)}
           </div>
           <h1 className="type-h1 mb-4">{discipline.name}</h1>

@@ -24,6 +24,7 @@ import { PrismaService } from '../src/database/prisma.service';
 import { ALCANCE_PROVINCIAL, ScopeService } from '../src/common/scope';
 import { CreateInscriptionDto } from '../src/modules/inscriptions/dto';
 import { Sex } from '@prisma/client';
+import { crearDniStaging } from './mocks/dni-staging';
 
 const CATEGORIA = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -35,7 +36,7 @@ const CATEGORIA = {
   discipline: { id: 'd1', name: 'Fútbol' },
 };
 
-const ALTA: CreateInscriptionDto = {
+const ALTA_BASE: CreateInscriptionDto = {
   dni: '48123456',
   firstName: 'Juan',
   lastName: 'Pérez',
@@ -49,9 +50,21 @@ const ALTA: CreateInscriptionDto = {
 
 const USUARIO = '99999999-9999-4999-8999-999999999999';
 
+const dniStaging = crearDniStaging();
+
+/**
+ * El alta exige el DNI en staging y un alta exitosa lo consume: cada llamada
+ * lleva sus propios tokens, como en la app (subir de nuevo antes de reintentar).
+ */
+const alta = (): CreateInscriptionDto => ({
+  ...ALTA_BASE,
+  ...dniStaging.tokens(USUARIO),
+});
+
 interface Tablas {
   participants: Array<Record<string, unknown>>;
   inscriptions: Array<Record<string, unknown>>;
+  documents: Array<Record<string, unknown>>;
 }
 
 /**
@@ -63,7 +76,11 @@ interface Tablas {
 function crearPrismaFalso(
   opciones: { fallarEnInscriptionCreate?: Error } = {},
 ) {
-  const tablas: Tablas = { participants: [], inscriptions: [] };
+  const tablas: Tablas = {
+    participants: [],
+    inscriptions: [],
+    documents: [],
+  };
 
   const api = (t: Tablas) => ({
     participant: {
@@ -97,6 +114,15 @@ function crearPrismaFalso(
         t.participants.push(fila);
         return Promise.resolve(fila);
       }),
+    },
+    document: {
+      updateMany: jest.fn(() => Promise.resolve({ count: 0 })),
+      createMany: jest.fn(
+        ({ data }: { data: Array<Record<string, unknown>> }) => {
+          t.documents.push(...data);
+          return Promise.resolve({ count: data.length });
+        },
+      ),
     },
     inscription: {
       findUnique: jest.fn(
@@ -146,6 +172,7 @@ function crearPrismaFalso(
       const respaldo: Tablas = {
         participants: [...tablas.participants],
         inscriptions: [...tablas.inscriptions],
+        documents: [...tablas.documents],
       };
 
       try {
@@ -154,6 +181,7 @@ function crearPrismaFalso(
         // ROLLBACK: todo lo escrito adentro del callback se descarta.
         tablas.participants = respaldo.participants;
         tablas.inscriptions = respaldo.inscriptions;
+        tablas.documents = respaldo.documents;
         throw error;
       }
     }),
@@ -169,6 +197,7 @@ describe('Alta de inscripción — atomicidad (R13)', () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       providers: [
         ...INSCRIPTION_PROVIDERS,
+        dniStaging.provider,
         ScopeService,
         { provide: PrismaService, useValue: prisma },
       ],
@@ -181,7 +210,7 @@ describe('Alta de inscripción — atomicidad (R13)', () => {
     const prisma = crearPrismaFalso();
     const service = await construir(prisma);
 
-    const resultado = await service.create(ALTA, USUARIO, ALCANCE_PROVINCIAL);
+    const resultado = await service.create(alta(), USUARIO, ALCANCE_PROVINCIAL);
 
     expect(resultado.qrCode).toMatch(/^EVITA-/);
     expect(resultado.qrImage).toMatch(/^data:image\/png;base64,/);
@@ -193,7 +222,7 @@ describe('Alta de inscripción — atomicidad (R13)', () => {
     const prisma = crearPrismaFalso();
     const service = await construir(prisma);
 
-    await service.create(ALTA, USUARIO, ALCANCE_PROVINCIAL);
+    await service.create(alta(), USUARIO, ALCANCE_PROVINCIAL);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
@@ -212,7 +241,7 @@ describe('Alta de inscripción — atomicidad (R13)', () => {
       const service = await construir(prisma);
 
       await expect(
-        service.create(ALTA, USUARIO, ALCANCE_PROVINCIAL),
+        service.create(alta(), USUARIO, ALCANCE_PROVINCIAL),
       ).rejects.toThrow(FALLA);
 
       // Lo que R13 vino a cerrar: sin transacción, acá había 1 participante.
@@ -225,7 +254,7 @@ describe('Alta de inscripción — atomicidad (R13)', () => {
       const service = await construir(prisma);
 
       await expect(
-        service.create(ALTA, USUARIO, ALCANCE_PROVINCIAL),
+        service.create(alta(), USUARIO, ALCANCE_PROVINCIAL),
       ).rejects.toMatchObject({
         code: 'P2002',
       });
@@ -238,12 +267,12 @@ describe('Alta de inscripción — atomicidad (R13)', () => {
       const fallando = crearPrismaFalso({ fallarEnInscriptionCreate: FALLA });
       const servicioQueFalla = await construir(fallando);
       await expect(
-        servicioQueFalla.create(ALTA, USUARIO, ALCANCE_PROVINCIAL),
+        servicioQueFalla.create(alta(), USUARIO, ALCANCE_PROVINCIAL),
       ).rejects.toThrow();
 
       const sano = crearPrismaFalso();
       const servicioSano = await construir(sano);
-      await servicioSano.create(ALTA, USUARIO, ALCANCE_PROVINCIAL);
+      await servicioSano.create(alta(), USUARIO, ALCANCE_PROVINCIAL);
 
       expect(sano._tablas().participants).toHaveLength(1);
       expect(sano._tablas().inscriptions).toHaveLength(1);
@@ -257,10 +286,10 @@ describe('Alta de inscripción — atomicidad (R13)', () => {
     const prisma = crearPrismaFalso();
     const service = await construir(prisma);
 
-    await service.create(ALTA, USUARIO, ALCANCE_PROVINCIAL);
+    await service.create(alta(), USUARIO, ALCANCE_PROVINCIAL);
     await service
       .create(
-        { ...ALTA, categoryId: CATEGORIA.id },
+        { ...alta(), categoryId: CATEGORIA.id },
         USUARIO,
         ALCANCE_PROVINCIAL,
       )
@@ -273,9 +302,9 @@ describe('Alta de inscripción — atomicidad (R13)', () => {
     const prisma = crearPrismaFalso();
     const service = await construir(prisma);
 
-    await service.create(ALTA, USUARIO, ALCANCE_PROVINCIAL);
+    await service.create(alta(), USUARIO, ALCANCE_PROVINCIAL);
     await expect(
-      service.create(ALTA, USUARIO, ALCANCE_PROVINCIAL),
+      service.create(alta(), USUARIO, ALCANCE_PROVINCIAL),
     ).rejects.toThrow(/ya está inscripto/);
 
     expect(prisma._tablas().participants).toHaveLength(1);
@@ -292,7 +321,7 @@ describe('Alta de inscripción — atomicidad (R13)', () => {
     const service = await construir(prisma);
 
     await expect(
-      service.create(ALTA, USUARIO, ALCANCE_PROVINCIAL),
+      service.create(alta(), USUARIO, ALCANCE_PROVINCIAL),
     ).rejects.toThrow(/no está activa/);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });

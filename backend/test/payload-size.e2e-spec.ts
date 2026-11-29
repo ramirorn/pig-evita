@@ -8,6 +8,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { InscriptionsController } from '../src/modules/inscriptions/inscriptions.controller';
 import { INSCRIPTION_PROVIDERS } from '../src/modules/inscriptions/inscriptions.providers';
+import { crearDniStaging } from './mocks/dni-staging';
 import { PrismaService } from '../src/database/prisma.service';
 import { ScopeService } from '../src/common/scope';
 import { TransformInterceptor } from '../src/common/interceptors';
@@ -132,6 +133,7 @@ describe('Payload de GET /inscriptions (e2e)', () => {
         // R05 — los services acotados por territorio inyectan ScopeService.
         ScopeService,
         ...INSCRIPTION_PROVIDERS,
+        crearDniStaging().provider,
         {
           provide: PrismaService,
           useValue: {

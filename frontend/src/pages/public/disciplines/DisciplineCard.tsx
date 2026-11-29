@@ -1,16 +1,13 @@
 // ===========================================
 // DisciplineCard — tarjeta del listado público de disciplinas
 // ===========================================
-import {
-  Trophy, ArrowRight, Layers, Users, Target as TargetIcon,
-  Dumbbell, Bike, Target, Swords, Volleyball,
-  Footprints, Waves, Wind, Flame, CircleDot, Gamepad2,
-} from 'lucide-react';
+import { ArrowRight, Layers, Users, Target as TargetIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import type { Discipline } from '@/types';
 import { DisciplineType } from '@/types';
 import { cn } from '@/lib/utils';
 import { RESULT_TYPE_LABELS } from '@/lib/constants';
+import { DisciplineIcon } from '@/components/shared/DisciplineIcon';
 
 /**
  * ⚠️ **Las clases de Tailwind no se interpolan.**
@@ -35,34 +32,10 @@ import { RESULT_TYPE_LABELS } from '@/lib/constants';
  * de constantes, nunca concatenando el sufijo.
  */
 
-// Cada disciplina conocida tiene su icono; el resto cae en el trofeo genérico.
-// Son iconos y se ven como iconos: es lo honesto, porque `Discipline` no tiene
-// ningún campo de imagen en el modelo y una foto de stock sería inventarle la
-// identidad visual a una institución real.
-const DISCIPLINE_ICONS: Record<string, React.ReactNode> = {
-  'Fútbol 11': <CircleDot className="w-6 h-6" />,
-  'Fútbol': <CircleDot className="w-6 h-6" />,
-  'Atletismo': <Footprints className="w-6 h-6" />,
-  'Natación': <Waves className="w-6 h-6" />,
-  'Ciclismo': <Bike className="w-6 h-6" />,
-  'Tiro': <Target className="w-6 h-6" />,
-  'Esgrima': <Swords className="w-6 h-6" />,
-  'Vóley': <Volleyball className="w-6 h-6" />,
-  'Volleyball': <Volleyball className="w-6 h-6" />,
-  'Pesas': <Dumbbell className="w-6 h-6" />,
-  'Halterofilia': <Dumbbell className="w-6 h-6" />,
-  'Karate': <Wind className="w-6 h-6" />,
-  'Taekwondo': <Flame className="w-6 h-6" />,
-  'Ajedrez': <Gamepad2 className="w-6 h-6" />,
-};
-
-function getDisciplineIcon(name: string): React.ReactNode {
-  if (DISCIPLINE_ICONS[name]) return DISCIPLINE_ICONS[name];
-  const key = Object.keys(DISCIPLINE_ICONS).find((k) =>
-    name.toLowerCase().includes(k.toLowerCase()),
-  );
-  return key ? DISCIPLINE_ICONS[key] : <Trophy className="w-6 h-6" />;
-}
+// El icono lo elige el admin al cargar la disciplina (`discipline.icon`). Si no
+// eligió, `DisciplineIcon` lo deduce del nombre y por último cae al trofeo: son
+// iconos y se ven como iconos, porque `Discipline` no tiene ningún campo de
+// imagen y una foto de stock sería inventarle identidad visual a la institución.
 
 /**
  * Qué promete el enlace, según lo que de verdad hay del otro lado.
@@ -122,7 +95,7 @@ export function DisciplineCard({ discipline }: DisciplineCardProps) {
       <div className="card card-interactive h-full p-6 flex flex-col items-center text-center">
         {/* El hover cambia sombra y desplazamiento, nunca el color del icono. */}
         <div className="w-14 h-14 rounded-full flex items-center justify-center mb-4 bg-primary-100 text-primary-700">
-          {getDisciplineIcon(discipline.name)}
+          <DisciplineIcon discipline={discipline} />
         </div>
 
         <h2 className="type-h3 text-primary-900 mb-2">{discipline.name}</h2>

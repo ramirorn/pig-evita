@@ -69,6 +69,15 @@ export const FEATURED_DOCUMENT_TYPES = [
   DocumentType.CERTIFICADO_MEDICO,
 ] as const;
 
+/**
+ * Lo único obligatorio: el DNI, frente y dorso. La ficha médica se puede
+ * subir (y se muestra como pendiente) pero no frena nada.
+ */
+export const REQUIRED_DOCUMENT_TYPES = [DocumentType.DNI_FRENTE, DocumentType.DNI_DORSO] as const;
+
+/** Papeles protagonistas que se piden pero no son obligatorios. */
+export const OPTIONAL_DOCUMENT_TYPES = [DocumentType.CERTIFICADO_MEDICO] as const;
+
 /** El resto del enum: accesible desde un selector "Otro documento". */
 export const SECONDARY_DOCUMENT_TYPES: DocumentType[] = Object.values(DocumentType).filter(
   (type) => !(FEATURED_DOCUMENT_TYPES as readonly DocumentType[]).includes(type),
@@ -271,6 +280,31 @@ export const DOCUMENT_UPLOADER_RULES: UploaderRules = {
 };
 
 /**
+ * Reglas del uploader del DNI previo a la inscripción (staging).
+ *
+ * Mismos formatos, tamaño y errores que un documento normal; cambian los
+ * textos de lo que pasa después de subir (el archivo todavía no está
+ * registrado: se adjunta al enviar la inscripción) y el 403, que acá significa
+ * "tu usuario no puede inscribir" y no "no podés tocar a este participante".
+ */
+export const STAGED_DNI_UPLOADER_RULES: UploaderRules = {
+  ...DOCUMENT_UPLOADER_RULES,
+  describeError: (error) => {
+    const kind = classifyUploadError(error);
+    if (kind === 'forbidden') {
+      return {
+        title: 'Tu usuario no puede cargar el DNI.',
+        action: 'Si creés que es un error, pedíselo a quien administra tu delegación.',
+        retryable: false,
+      };
+    }
+    return DOCUMENT_ERROR_MESSAGES[kind === 'not-found' ? 'server' : kind];
+  },
+  doneText: 'Listo. Se adjunta cuando envíes la inscripción.',
+  announceDone: (title) => `${title} cargado. Se adjunta cuando envíes la inscripción.`,
+};
+
+/**
  * La URL pre-firmada viene del backend: sólo se usa si es http(s).
  * Cualquier otra cosa (`javascript:`, `data:`) se descarta.
  */
@@ -306,16 +340,24 @@ export function currentDocumentsByType(
   return current;
 }
 
+function isMissing(type: DocumentType, current: Map<DocumentType, DocumentEntity>): boolean {
+  const doc = current.get(type);
+  return !doc || doc.status === DocumentStatus.RECHAZADO;
+}
+
 /**
- * Papeles protagonistas que faltan: nunca se subieron o el vigente fue
- * rechazado (hay que mandar otro).
+ * Papeles OBLIGATORIOS que faltan (DNI frente y dorso): nunca se subieron o el
+ * vigente fue rechazado (hay que mandar otro).
  */
-export function missingFeaturedTypes(documents: readonly DocumentEntity[]): DocumentType[] {
+export function missingRequiredTypes(documents: readonly DocumentEntity[]): DocumentType[] {
   const current = currentDocumentsByType(documents);
-  return FEATURED_DOCUMENT_TYPES.filter((type) => {
-    const doc = current.get(type);
-    return !doc || doc.status === DocumentStatus.RECHAZADO;
-  });
+  return REQUIRED_DOCUMENT_TYPES.filter((type) => isMissing(type, current));
+}
+
+/** Papeles OPCIONALES que faltan (ficha médica): sólo informativo. */
+export function missingOptionalTypes(documents: readonly DocumentEntity[]): DocumentType[] {
+  const current = currentDocumentsByType(documents);
+  return OPTIONAL_DOCUMENT_TYPES.filter((type) => isMissing(type, current));
 }
 
 /** Cantidades reales de los documentos vigentes, por estado. */

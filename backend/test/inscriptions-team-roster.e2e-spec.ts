@@ -25,6 +25,7 @@ import { ALCANCE_PROVINCIAL, ScopeService } from '../src/common/scope';
 import { CreateTeamInscriptionDto } from '../src/modules/inscriptions/dto';
 import { DisciplineType, Sex } from '@prisma/client';
 import { medirConsultas } from './mocks/query-budget';
+import { crearDniStaging } from './mocks/dni-staging';
 
 // Un plantel son 14 imágenes QR. `qrcode` tarda ~17 ms por código en Node suelto
 // pero ~650 ms bajo el sandbox de Jest (el encoder PNG pasa por zlib): la suite
@@ -61,6 +62,9 @@ const CATEGORIA = {
 
 const USUARIO = '99999999-9999-4999-8999-999999999999';
 
+// DNI de cada integrante: el alta de plantel exige los dos tokens por persona.
+const dniStaging = crearDniStaging();
+
 /** Año de nacimiento que deja al chico con `edad` años cumplidos hoy. */
 function nacidoCon(edad: number): string {
   // Mes/día fijos al 1 de enero: la edad cumplida no depende de cuándo corra el
@@ -81,6 +85,7 @@ function integrante(
     locality: 'Clorinda',
     department: 'Pilcomayo',
     isSubstitute: false,
+    ...dniStaging.tokens(USUARIO),
     ...extra,
   };
 }
@@ -106,6 +111,7 @@ interface Tablas {
   teams: Array<Record<string, any>>;
   teamMembers: Array<Record<string, any>>;
   inscriptions: Array<Record<string, any>>;
+  documents: Array<Record<string, any>>;
 }
 
 function crearPrismaFalso(
@@ -122,6 +128,7 @@ function crearPrismaFalso(
     teams: [],
     teamMembers: [],
     inscriptions: [],
+    documents: [],
   };
 
   let inscripcionesIntentadas = 0;
@@ -201,6 +208,13 @@ function crearPrismaFalso(
           return Promise.resolve(fila);
         },
       ),
+    },
+    document: {
+      updateMany: jest.fn(() => Promise.resolve({ count: 0 })),
+      createMany: jest.fn(({ data }: { data: Array<Record<string, any>> }) => {
+        t.documents.push(...data);
+        return Promise.resolve({ count: data.length });
+      }),
     },
     team: {
       create: jest.fn(({ data }: { data: Record<string, any> }) => {
@@ -321,6 +335,7 @@ function crearPrismaFalso(
         teams: [...tablas.teams],
         teamMembers: [...tablas.teamMembers],
         inscriptions: [...tablas.inscriptions],
+        documents: [...tablas.documents],
       };
       try {
         return await cb(tx);
@@ -330,6 +345,7 @@ function crearPrismaFalso(
         tablas.teams = respaldo.teams;
         tablas.teamMembers = respaldo.teamMembers;
         tablas.inscriptions = respaldo.inscriptions;
+        tablas.documents = respaldo.documents;
         throw error;
       }
     }),
@@ -343,6 +359,7 @@ async function construir(prisma: ReturnType<typeof crearPrismaFalso>) {
   const moduleFixture: TestingModule = await Test.createTestingModule({
     providers: [
       ...INSCRIPTION_PROVIDERS,
+      dniStaging.provider,
       ScopeService,
       { provide: PrismaService, useValue: prisma },
     ],
@@ -375,6 +392,31 @@ describe('Inscripción de plantel completo (S21)', () => {
       expect(r.totals).toEqual({ titulares: 11, suplentes: 3, total: 14 });
       expect(r.members).toHaveLength(14);
       expect(r.team.name).toBe('Escuela 123');
+    });
+
+    it('registra el DNI (frente y dorso) de cada integrante y consume el staging', async () => {
+      const prisma = crearPrismaFalso();
+      const service = await construir(prisma);
+
+      await service.createTeam(plantelValido(), USUARIO, ALCANCE_PROVINCIAL);
+
+      const t = prisma._tablas();
+      expect(t.documents).toHaveLength(28);
+      expect(new Set(t.documents.map((d) => d.participantId)).size).toBe(14);
+      expect(
+        [...dniStaging.objetos.keys()].filter((k) => k.startsWith('staging/')),
+      ).toEqual([]);
+    });
+
+    it('si el plantel falla (rollback) no queda ningún Document', async () => {
+      const prisma = crearPrismaFalso({ fallarEnInscripcionNro: 3 });
+      const service = await construir(prisma);
+
+      await expect(
+        service.createTeam(plantelValido(), USUARIO, ALCANCE_PROVINCIAL),
+      ).rejects.toThrow();
+
+      expect(prisma._tablas().documents).toHaveLength(0);
     });
 
     it('todas las inscripciones cuelgan del mismo equipo y de la categoría elegida', async () => {
@@ -774,7 +816,9 @@ describe('Inscripción de plantel completo (S21)', () => {
 // N+1 dentro de la transacción). Con la escritura en lote el costo es fijo: no
 // crece con el tamaño del plantel. Si alguien vuelve a meter un bucle de
 // consultas, este techo lo corta.
-const TECHO_CONSULTAS_PLANTEL = 8;
+// 8 + 2 del DNI (un `updateMany` y un `createMany` de `Document` para todo el
+// plantel, también en lote).
+const TECHO_CONSULTAS_PLANTEL = 10;
 
 describe('Presupuesto de consultas — alta de plantel', () => {
   const plantelMaximo = () => {

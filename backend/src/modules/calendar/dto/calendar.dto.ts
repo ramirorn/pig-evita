@@ -9,12 +9,13 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUUID,
+  Matches,
   ValidateIf,
 } from 'class-validator';
 import { ToBoolean } from '../../../common/transformers';
 import { CompetitionStage } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto';
+import { UUID_FORMAT } from '../../venues/uuid-format';
 
 export class CreateCalendarEventDto {
   @ApiProperty({ description: 'Título del evento' })
@@ -58,7 +59,7 @@ export class CreateCalendarEventDto {
   )
   // F-24 — un id que no es UUID llegaba a Prisma y respondía 500 con el
   // detalle de la consulta. La existencia se verifica en el service.
-  @IsUUID('all', { message: 'venueId debe ser un UUID válido' })
+  @Matches(UUID_FORMAT, { message: 'venueId debe ser un UUID válido' })
   venueId?: string;
 
   @ApiPropertyOptional({ description: 'ID de la disciplina' })
@@ -69,7 +70,7 @@ export class CreateCalendarEventDto {
       o.disciplineId !== null &&
       o.disciplineId !== undefined,
   )
-  @IsUUID('all', { message: 'disciplineId debe ser un UUID válido' })
+  @Matches(UUID_FORMAT, { message: 'disciplineId debe ser un UUID válido' })
   disciplineId?: string;
 
   @ApiPropertyOptional({ description: 'Publicar inmediatamente' })

@@ -1,10 +1,15 @@
 // ===========================================
 // Login Page
 // ===========================================
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useLocation, Navigate, Link } from 'react-router';
 import { Eye, EyeOff, AlertCircle, Loader2, Info } from 'lucide-react';
 import { useAuth } from '@/store/auth.store';
+import {
+  SESSION_END_MESSAGES,
+  clearSessionEnd,
+  peekSessionEnd,
+} from '@/store/sessionEndReason';
 import { destinoPostLogin } from '@/lib/adminRoutes';
 import { ADMIN_AREA_ROLES } from '@/lib/roles';
 import { ROLE_LABELS, ROUTES } from '@/lib/constants';
@@ -21,6 +26,12 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Por qué se cerró la sesión (si no fue a pedido del usuario). Se lee una vez
+  // y se borra: recargar el login no repite el aviso.
+  const [motivoFinSesion] = useState(peekSessionEnd);
+  useEffect(() => {
+    clearSessionEnd();
+  }, []);
 
   // If checking authentication state
   if (isLoading) {
@@ -123,6 +134,14 @@ export function LoginPage() {
               Portal Administrativo Oficial
             </p>
           </div>
+
+          {/* Aviso de sesión terminada */}
+          {motivoFinSesion && !error && (
+            <div className="mb-6 flex items-start gap-3 p-3 rounded-lg bg-primary-50 border border-primary-200 animate-fade-in" role="status">
+              <Info className="w-5 h-5 text-primary-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-sm text-primary-800">{SESSION_END_MESSAGES[motivoFinSesion]}</p>
+            </div>
+          )}
 
           {/* Error alert */}
           {error && (

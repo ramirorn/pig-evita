@@ -11,6 +11,7 @@ export {
   DOCUMENT_STATUS_BADGE_CLASSES,
   DOCUMENT_ERROR_MESSAGES,
   DOCUMENT_UPLOADER_RULES,
+  STAGED_DNI_UPLOADER_RULES,
   documentErrorKindFromStatus,
   classifyUploadError,
   isCanceledUpload,
@@ -18,11 +19,29 @@ export {
   uploadPercent,
   safeDocumentUrl,
   currentDocumentsByType,
-  missingFeaturedTypes,
+  missingRequiredTypes,
+  missingOptionalTypes,
+  REQUIRED_DOCUMENT_TYPES,
+  OPTIONAL_DOCUMENT_TYPES,
   countByStatus,
   describeMissing,
   validateRejectionNote,
   isDocumentType,
 } from '@/lib/documents/documentRules';
+export {
+  STAGING_TTL_MS,
+  STAGING_EXPIRY_MARGIN_MS,
+  isStagedFileValid,
+  stagedSideState,
+  sidesNotReady,
+  isDniReady,
+  expiredSides,
+  stagedTokens,
+  withStagedSide,
+  toStagedFileRef,
+  describeSidesNotReady,
+  countWithoutDni,
+  describeMembersWithoutDni,
+} from '@/lib/documents/dniStaging';
 export { formatFileSize } from '@/lib/utils';
 export { DocumentType, DocumentStatus } from '@/types';

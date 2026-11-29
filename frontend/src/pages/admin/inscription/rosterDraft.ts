@@ -19,7 +19,9 @@
 // de menores de edad: nombre, DNI, fecha de nacimiento y domicilio. Vive en la
 // máquina del encargado, que ya está autenticado en el panel, y se borra en
 // cuanto el servidor confirma el alta. No se guarda nada más que lo que está a
-// punto de viajar en el mismo request, y nunca un token ni una sesión.
+// punto de viajar en el mismo request —incluidos los tokens del DNI subido por
+// staging, que son opacos, vencen a las 2 h y sólo valen para este usuario— y
+// nunca una sesión ni un token de acceso.
 //
 // Y es **de quien lo cargó** (VULN-18). Las PC de sede y de oficina son
 // compartidas: el borrador guarda el id del usuario (`duenio`), sólo se lee
@@ -69,6 +71,25 @@ let duenioActual: string | null = null;
  * (`teamInscriptionSchema` en el paso de confirmación), así que nada inválido
  * llega al backend por esta puerta.
  */
+/**
+ * El DNI subido por staging que acompaña a cada integrante. Se guarda el token
+ * (no el archivo): un F5 no obliga a subir 32 fotos de nuevo. El token vence a
+ * las 2 horas (`STAGING_TTL_MS`); al restaurar, lo vencido se marca "venció" en la
+ * fila y se pide subir de nuevo (`stagedSideState`). Es opaco y sólo sirve para el usuario que lo
+ * subió, igual que el resto del borrador.
+ */
+const archivoSubidoSchema = z.object({
+  token: z.string().min(1),
+  originalName: z.string(),
+  fileSize: z.number(),
+  expiresAt: z.string(),
+});
+
+const dniSubidoSchema = z.object({
+  frente: archivoSubidoSchema.optional(),
+  dorso: archivoSubidoSchema.optional(),
+});
+
 const integranteGuardadoSchema = z.object({
   id: z.string().min(1),
   dni: z.string(),
@@ -85,6 +106,7 @@ const integranteGuardadoSchema = z.object({
   position: z.string().optional(),
   shirtNumber: z.number().nullish(),
   isCaptain: z.boolean(),
+  dniFiles: dniSubidoSchema.optional(),
 });
 
 const borradorPlantelSchema = z.object({

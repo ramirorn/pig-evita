@@ -37,7 +37,7 @@ const ERROR_SEPARATOR = ' · ';
  * Los que quedan afuera no se silencian: se reemplazan por el `fallback` que
  * escribió quien llama, que es específico de la acción intentada.
  */
-const SAFE_ERROR_STATUSES: ReadonlySet<number> = new Set([400, 403, 404, 409, 422]);
+const SAFE_ERROR_STATUSES: ReadonlySet<number> = new Set([400, 401, 403, 404, 409, 413, 422, 429]);
 
 /**
  * Patrones que delatan que el mensaje no fue escrito para un humano.
@@ -75,31 +75,70 @@ function looksLikeLeak(text: string): boolean {
   return LEAK_PATTERNS.some((pattern) => pattern.test(text));
 }
 
-/** Extrae el `message` del error de Axios sin asumir su forma. */
-function extractRawMessage(error: unknown): string[] | null {
+/** Cuerpo de la respuesta de error, si lo hay. */
+function responseData(error: unknown): Record<string, unknown> | null {
   if (typeof error !== 'object' || error === null) return null;
-
   const response = (error as { response?: unknown }).response;
   if (typeof response !== 'object' || response === null) return null;
-
   const data = (response as { data?: unknown }).data;
-  if (typeof data !== 'object' || data === null) return null;
+  return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : null;
+}
 
-  const message = (data as { message?: unknown }).message;
+function textsOf(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : [value];
+  return list
+    .map((item) => {
+      if (typeof item === 'string') return item;
+      if (typeof item === 'object' && item !== null) {
+        const message = (item as { message?: unknown }).message;
+        return typeof message === 'string' ? message : '';
+      }
+      return '';
+    })
+    .map((text) => text.trim())
+    .filter(Boolean);
+}
 
-  if (typeof message === 'string') {
-    return message.trim() ? [message.trim()] : null;
+/**
+ * Mensajes que mandó el backend. Si trae `errors` por campo
+ * (`[{ field, message }]`) se usan esos, que son más específicos que el
+ * resumen de `message`; si no, `message` (string o array).
+ */
+function extractRawMessage(error: unknown): string[] | null {
+  const data = responseData(error);
+  if (!data) return null;
+  const perField = textsOf(data.errors);
+  if (perField.length > 0) return perField;
+  const general = textsOf(data.message);
+  return general.length > 0 ? general : null;
+}
+
+/**
+ * Errores por campo del backend como `{ campo: mensaje }`, para formularios
+ * que quieren marcar cada input. Vacío si la respuesta no los trae.
+ */
+export function getFieldErrors(error: unknown): Record<string, string> {
+  const data = responseData(error);
+  const errors = data?.errors;
+  const result: Record<string, string> = {};
+  if (!Array.isArray(errors)) return result;
+  for (const item of errors) {
+    if (typeof item !== 'object' || item === null) continue;
+    const { field, message } = item as { field?: unknown; message?: unknown };
+    if (typeof field === 'string' && field && typeof message === 'string' && !(field in result)) {
+      if (!looksLikeLeak(message) && !looksEnglish(message)) result[field] = message;
+    }
   }
+  return result;
+}
 
-  if (Array.isArray(message)) {
-    const items = message
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim())
-      .filter(Boolean);
-    return items.length > 0 ? items : null;
-  }
+/** Palabras que sólo aparecen en textos en inglés (el sistema habla en castellano). */
+const ENGLISH_WORDS =
+  /\b(the|is|are|must|should|cannot|can't|not|invalid|failed|expected|required|already|exists|missing|unable|unauthorized|forbidden|network|timeout|bad request|internal server|too many|value|string|number|empty)\b/i;
 
-  return null;
+/** ¿El texto está en inglés? Un mensaje así nunca se le muestra al usuario. */
+function looksEnglish(text: string): boolean {
+  return ENGLISH_WORDS.test(text);
 }
 
 /**
@@ -166,18 +205,47 @@ function joinMessages(items: string[]): string {
   return truncate(shown[0] ?? '', MAX_ERROR_LENGTH - suffix.length - 1) + suffix;
 }
 
+/** Texto específico para cada familia de error cuando el backend no aportó uno usable. */
+const STATUS_COPY: Readonly<Record<number, string>> = {
+  401: 'Tu sesión venció o no es válida. Iniciá sesión de nuevo.',
+  403: 'No tenés permiso para realizar esta acción.',
+  404: 'No encontramos lo que buscabas. Puede que ya no exista.',
+  408: 'La solicitud tardó demasiado. Intentá de nuevo.',
+  409: 'Esta acción choca con el estado actual de los datos. Actualizá la página e intentá de nuevo.',
+  413: 'Lo que intentás enviar es demasiado grande. Probá con un archivo más liviano.',
+  429: 'Hiciste demasiados intentos en poco tiempo. Esperá un momento e intentá de nuevo.',
+};
+
+const SERVER_COPY = 'Tuvimos un problema de nuestro lado. Intentá de nuevo en unos minutos.';
+const NETWORK_COPY = 'No pudimos conectarnos con el servidor. Revisá tu conexión a internet e intentá de nuevo.';
+const TIMEOUT_COPY = 'La conexión tardó demasiado en responder. Revisá tu internet e intentá de nuevo.';
+
+/** Error de Axios sin respuesta: distingue timeout, cancelación y falta de red. */
+function noResponseCopy(error: unknown, fallback: string): string {
+  if (typeof error !== 'object' || error === null) return fallback;
+  const { code, request } = error as { code?: unknown; request?: unknown };
+  if (code === 'ERR_CANCELED') return fallback;
+  if (code === 'ECONNABORTED' || code === 'ETIMEDOUT') return TIMEOUT_COPY;
+  if (code === 'ERR_NETWORK' || request !== undefined) return NETWORK_COPY;
+  return fallback;
+}
+
 /**
- * Convierte un error de Axios en un texto seguro para mostrar en un toast.
+ * Convierte un error de Axios en un texto seguro, específico y en castellano
+ * para mostrar en un toast.
  *
  * Reemplaza al patrón `toast.error(error?.response?.data?.message)`, que
  * mostraba tal cual lo que mandara el backend: si un 500 se escapaba con
- * `"PrismaClientKnownRequestError: Unique constraint failed on the fields:
- * (`dni`)"`, el usuario —y cualquiera mirando la pantalla— se enteraba del ORM,
- * de la tabla y del nombre de la columna.
+ * "PrismaClientKnownRequestError: Unique constraint failed on the fields:
+ * (dni)", el usuario —y cualquiera mirando la pantalla— se enteraba del
+ * ORM, de la tabla y del nombre de la columna.
  *
- * El mensaje del backend sólo sobrevive si pasa **tres** filtros: status en la
- * whitelist, sin patrones de leak y recortado a 200 caracteres. Si falla
- * cualquiera de los tres, se devuelve el `fallback` que escribió quien llama.
+ * - Sin respuesta: red caída o timeout, con su texto propio.
+ * - 5xx: siempre un texto fijo; nunca el del backend.
+ * - 4xx: el mensaje del backend (los errores por campo si los hay) sólo
+ *   sobrevive si el status es de la whitelist, está en castellano y no tiene
+ *   patrones de leak. Si no, el texto propio del status, o el `fallback` de
+ *   quien llama para un 400/422.
  *
  * @param error    El error tal cual llega al `onError` / `catch`.
  * @param fallback Texto propio de la acción ("No se pudo crear el evento").
@@ -185,20 +253,20 @@ function joinMessages(items: string[]): string {
 export function getFriendlyError(error: unknown, fallback: string): string {
   const status = getHttpStatus(error);
 
-  // Sin `response` es un error de red, un timeout o un abort: no hay mensaje
-  // del backend que mostrar, y el detalle de Axios ("Network Error") no le
-  // dice nada al usuario.
-  if (status === null) return fallback;
+  if (status === null) return noResponseCopy(error, fallback);
 
-  if (!SAFE_ERROR_STATUSES.has(status)) return fallback;
+  if (status >= 500) return SERVER_COPY;
 
-  const items = extractRawMessage(error);
-  if (!items) return fallback;
+  const statusCopy = STATUS_COPY[status];
+  if (!SAFE_ERROR_STATUSES.has(status)) return statusCopy ?? fallback;
 
-  // Alcanza con que **uno** de los mensajes filtre para descartar todo el lote:
-  // no vale la pena adivinar cuál era el inocente.
-  if (items.some(looksLikeLeak)) return fallback;
+  // Se descarta cada mensaje inseguro o en inglés por separado: un lote con
+  // una sola frase técnica no tira abajo las que sí están bien escritas.
+  const items = (extractRawMessage(error) ?? []).filter(
+    (item) => !looksLikeLeak(item) && !looksEnglish(item),
+  );
+  if (items.length === 0) return statusCopy ?? fallback;
 
   const text = joinMessages(items);
-  return text.trim() ? text : fallback;
+  return text.trim() ? text : (statusCopy ?? fallback);
 }

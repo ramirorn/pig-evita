@@ -2,9 +2,9 @@
 // Papeles al final de la inscripción (individual y plantel)
 // ===========================================
 //
-// Antes de confirmar no hay `participantId`, así que la carga vive en el paso
-// de credenciales. No es obligatoria: la inscripción ya quedó registrada, acá
-// sólo se avisa qué falta y se ofrece subirlo ahora o más tarde.
+// El DNI (único papel obligatorio) ya se subió ANTES de confirmar, por staging
+// (`DniUploadSection`), y quedó registrado con la inscripción. Acá se ofrece lo
+// que sigue siendo opcional —la ficha médica— ahora o más tarde.
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ChevronDown, FileText } from 'lucide-react';
@@ -40,7 +40,7 @@ function SectionHeader({ titleId, children }: { titleId: string; children: React
       </div>
       <div className="min-w-0">
         <h3 id={titleId} className="text-lg font-extrabold text-primary-900 leading-tight">
-          DNI y ficha médica
+          Ficha médica y otros papeles
         </h3>
         <p className="text-sm text-primary-600 mt-0.5">{children}</p>
       </div>
@@ -52,7 +52,7 @@ function LaterNote({ canOpenDocuments, participantId }: { canOpenDocuments: bool
   if (!canOpenDocuments) return null;
   return (
     <p className="text-xs text-primary-500">
-      ¿Ahora no los tenés a mano? Podés salir tranquilo y subirlos más tarde desde{' '}
+      ¿Ahora no la tenés a mano? Podés salir tranquilo y subirla más tarde desde{' '}
       <Link
         to={documentsLink(participantId)}
         className="font-bold text-primary-700 underline underline-offset-2 hover:text-primary-900 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
@@ -76,8 +76,8 @@ export function IndividualInscriptionDocuments({ participantId }: { participantI
     return (
       <section aria-labelledby={titleId} className="card p-5 shadow-sm space-y-2 print:hidden">
         <SectionHeader titleId={titleId}>
-          La inscripción ya está registrada. Si todavía no están cargados, el DNI (frente y dorso) y la
-          ficha médica los sube la delegación.
+          La inscripción ya está registrada y el DNI quedó cargado. La ficha médica es opcional y la
+          sube la delegación.
         </SectionHeader>
       </section>
     );
@@ -86,8 +86,8 @@ export function IndividualInscriptionDocuments({ participantId }: { participantI
   return (
     <section aria-labelledby={titleId} className="card p-5 shadow-sm space-y-4 print:hidden">
       <SectionHeader titleId={titleId}>
-        La inscripción ya está registrada. Subir los papeles no es obligatorio para terminar, pero la
-        carpeta queda incompleta hasta que estén.
+        La inscripción ya está registrada y el DNI quedó cargado. La ficha médica es opcional: podés
+        subirla ahora o más tarde.
       </SectionHeader>
       <ParticipantDocumentsPanel participantId={participantId} />
       <LaterNote canOpenDocuments={canOpenDocuments} participantId={participantId} />
@@ -118,7 +118,7 @@ function MemberDocuments({ member }: { member: TeamInscriptionMember }) {
           <span className="block text-xs text-primary-500">DNI {member.dni}</span>
         </span>
         <span className="flex items-center gap-1 shrink-0 text-xs font-bold text-primary-700">
-          {open ? 'Cerrar' : 'Cargar papeles'}
+          {open ? 'Cerrar' : 'Cargar ficha médica'}
           <ChevronDown
             className={cn('w-4 h-4 transition-transform', open && 'rotate-180')}
             aria-hidden="true"
@@ -143,8 +143,8 @@ export function TeamInscriptionDocuments({ members }: { members: TeamInscription
     return (
       <section aria-labelledby={titleId} className="card p-5 shadow-sm space-y-2 print:hidden">
         <SectionHeader titleId={titleId}>
-          El plantel ya está inscripto. Si todavía no están cargados, el DNI (frente y dorso) y la ficha
-          médica de cada integrante los sube la delegación.
+          El plantel ya está inscripto y el DNI de cada integrante quedó cargado. La ficha médica es
+          opcional y la sube la delegación.
         </SectionHeader>
       </section>
     );
@@ -153,8 +153,8 @@ export function TeamInscriptionDocuments({ members }: { members: TeamInscription
   return (
     <section aria-labelledby={titleId} className="card p-5 shadow-sm space-y-4 print:hidden">
       <SectionHeader titleId={titleId}>
-        El plantel ya está inscripto. Cada integrante necesita DNI (frente y dorso) y ficha médica; no es
-        obligatorio subirlos ahora. Abrí a cada uno para cargar sus papeles.
+        El plantel ya está inscripto y el DNI de cada integrante quedó cargado. La ficha médica es
+        opcional: no hace falta subirla ahora. Abrí a cada integrante para cargarla.
       </SectionHeader>
       <ul className="space-y-2">
         {members.map((member) => (

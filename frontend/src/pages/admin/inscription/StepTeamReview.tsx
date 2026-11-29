@@ -3,7 +3,17 @@
 // ===========================================
 import { Checkbox } from '@/components/ui/checkbox';
 import { useState } from 'react';
-import { FileCheck2, ArrowLeft, CheckCircle2, Star, Users, Trophy } from 'lucide-react';
+import {
+  FileCheck2,
+  ArrowLeft,
+  CheckCircle2,
+  Star,
+  Users,
+  Trophy,
+  AlertTriangle,
+} from 'lucide-react';
+import { useNow } from '@/hooks/useNow';
+import { describeMembersWithoutDni, isDniReady } from '@/lib/documents/dniStaging';
 import { SEX_LABELS } from '@/lib/constants';
 import { calcularEdad, type RosterMember } from './rosterModel';
 import type { TeamInscriptionWizard } from './useTeamInscriptionWizard';
@@ -12,9 +22,11 @@ import { formatCategoryRange } from '@/lib/categoryRange';
 function ListaIntegrantes({
   titulo,
   integrantes,
+  now,
 }: {
   titulo: string;
   integrantes: RosterMember[];
+  now: number;
 }) {
   if (integrantes.length === 0) return null;
 
@@ -26,6 +38,7 @@ function ListaIntegrantes({
       <ul className="space-y-1.5">
         {integrantes.map((integrante, indice) => {
           const edad = calcularEdad(integrante.birthDate);
+          const dniListo = isDniReady(integrante.dniFiles, now);
           return (
             <li
               key={integrante.id}
@@ -47,6 +60,18 @@ function ListaIntegrantes({
                 DNI {integrante.dni}
                 {edad !== null ? ` · ${edad} años` : ''}
               </span>
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-bold flex-shrink-0 ${
+                  dniListo ? 'text-secondary-700' : 'text-warning-800'
+                }`}
+              >
+                {dniListo ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                {dniListo ? 'DNI cargado' : 'Falta el DNI'}
+              </span>
             </li>
           );
         })}
@@ -57,6 +82,8 @@ function ListaIntegrantes({
 
 export function StepTeamReview({ wizard }: { wizard: TeamInscriptionWizard }) {
   const [declaracionAceptada, setDeclaracionAceptada] = useState(false);
+  const now = useNow();
+  const sinDni = wizard.integrantes.filter((i) => !isDniReady(i.dniFiles, now)).length;
 
   const titulares = wizard.integrantes.filter((integrante) => !integrante.isSubstitute);
   const suplentes = wizard.integrantes.filter((integrante) => integrante.isSubstitute);
@@ -114,9 +141,19 @@ export function StepTeamReview({ wizard }: { wizard: TeamInscriptionWizard }) {
       </div>
 
       <div className="space-y-5">
-        <ListaIntegrantes titulo="Titulares" integrantes={titulares} />
-        <ListaIntegrantes titulo="Suplentes" integrantes={suplentes} />
+        <ListaIntegrantes titulo="Titulares" integrantes={titulares} now={now} />
+        <ListaIntegrantes titulo="Suplentes" integrantes={suplentes} now={now} />
       </div>
+
+      {sinDni > 0 && (
+        <p
+          role="alert"
+          className="p-4 rounded-xl bg-warning-50 border border-warning-200 text-sm font-medium text-warning-800"
+        >
+          {describeMembersWithoutDni(sinDni)} Volvé al plantel y subí el DNI (frente y dorso) de
+          cada integrante: es lo único obligatorio para inscribir.
+        </p>
+      )}
 
       <div className="p-4 rounded-xl bg-primary-50/70 border border-primary-100">
         <Checkbox
@@ -146,7 +183,7 @@ export function StepTeamReview({ wizard }: { wizard: TeamInscriptionWizard }) {
         <button
           type="button"
           onClick={() => void wizard.enviarPlantel()}
-          disabled={!declaracionAceptada || wizard.isSubmitting}
+          disabled={!declaracionAceptada || sinDni > 0 || wizard.isSubmitting}
           className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-secondary-500 to-secondary-600 hover:from-secondary-600 hover:to-secondary-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg transition-colors duration-120 active:scale-[0.98]"
         >
           {wizard.isSubmitting ? (

@@ -10,6 +10,7 @@ export {
   validarIntegrante,
   aplicarIntegrante,
   quitarIntegrante,
+  conservarDni,
   aPayloadPlantel,
   extraerDnisEnConflicto,
   nuevoIdIntegrante,

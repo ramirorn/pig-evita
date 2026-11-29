@@ -23,6 +23,8 @@ import {
   AUDIT_ACTION_LABELS,
   AUDIT_ENTITY_FILTERS,
   autorAuditoria,
+  camposAuditoria,
+  descripcionAuditoria,
   etiquetaAccion,
   etiquetaEntidad,
   rangoAuditoria,
@@ -101,16 +103,25 @@ const COLUMNS: DataTableColumn<AuditLogRow>[] = [
     header: 'Detalles',
     className: 'text-primary-800',
     mobile: 'secondary',
-    cell: (log) => (
-      <div className="min-w-0 text-xs">
-        <span className="block font-mono truncate">
-          {log.entityId ? `Registro ${log.entityId.slice(0, 8)}` : 'Sin registro asociado'}
-        </span>
-        {log.ipAddress && (
-          <span className="block text-primary-500">IP {log.ipAddress}</span>
-        )}
-      </div>
-    ),
+    cell: (log) => {
+      const campos = camposAuditoria(log.changes);
+      return (
+        <div className="min-w-0 text-xs">
+          <span className="block truncate font-medium text-primary-800">
+            {descripcionAuditoria(log.action, log.entity)}
+          </span>
+          {campos.length > 0 && (
+            <span className="block truncate text-primary-600" title={campos.join(', ')}>
+              Campos: {campos.join(', ')}
+            </span>
+          )}
+          <span className="block font-mono truncate">
+            {log.entityId ? `Registro ${log.entityId.slice(0, 8)}` : 'Sin registro asociado'}
+          </span>
+          {log.ipAddress && <span className="block text-primary-500">IP {log.ipAddress}</span>}
+        </div>
+      );
+    },
   },
 ];
 

@@ -68,6 +68,8 @@ export interface Discipline {
    */
   titulares?: number | null;
   maxSuplentes?: number | null;
+  /** Clave del icono elegido por el admin (`lib/disciplineIcons`); `null` ⇒ se deduce del nombre. */
+  icon?: string | null;
   isActive: boolean;
   sortOrder: number;
   createdAt: string;

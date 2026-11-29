@@ -2,7 +2,7 @@
 // Application Bootstrap
 // ===========================================
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { Logger as PinoLogger } from 'nestjs-pino';
@@ -11,6 +11,7 @@ import compression from 'compression';
 import { AppModule } from './app.module';
 import { setupSwagger, SWAGGER_PATH } from './swagger';
 import { setupBodyParsers, setupSecurity } from './security';
+import { crearValidationPipe } from './common/pipes';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -60,16 +61,9 @@ async function bootstrap() {
   app.setGlobalPrefix(apiPrefix);
 
   // Global Validation Pipe
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
-    }),
-  );
+  // Mensajes de validación en castellano, por campo (ver common/pipes); el
+  // filtro global los devuelve como `{ message, errors: [{ field, message }] }`.
+  app.useGlobalPipes(crearValidationPipe());
 
   // Swagger / OpenAPI (se omite en producción, ver swagger.ts). NODE_ENV ya
   // es obligatorio en la validación del arranque (VULN-13).

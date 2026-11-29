@@ -46,19 +46,26 @@ const {
   AUDIT_ACTION_LABELS,
   AUDIT_ENTITY_LABELS,
   AUDIT_ENTITY_FILTERS,
+  AUDIT_FIELD_LABELS,
   etiquetaAccion,
   etiquetaEntidad,
   tonoAccion,
   autorAuditoria,
   rangoAuditoria,
   AuditAction,
+  ACCIONES_AUDITADAS_EXTRA,
+  ENTIDADES_AUDITADAS,
+  etiquetaCampo,
+  camposAuditoria,
+  descripcionAuditoria,
 } = await import(pathToFileURL(SALIDA).href);
 
 // -------------------------------------------------
 // 1. Cobertura contra el enum del backend
 // -------------------------------------------------
-const accionesBackend = Object.values(AuditAction);
-comprobar('el enum AuditAction del backend se pudo leer', accionesBackend.length >= 16);
+// El enum más las acciones de lectura/exportación que el backend escribe a mano.
+const accionesBackend = [...Object.values(AuditAction), ...ACCIONES_AUDITADAS_EXTRA];
+comprobar('el enum AuditAction del backend se pudo leer', accionesBackend.length >= 20);
 
 const sinEtiqueta = accionesBackend.filter((a) => !AUDIT_ACTION_LABELS[a]);
 comprobar(
@@ -95,11 +102,7 @@ for (const [clave, etiqueta] of Object.entries(AUDIT_ENTITY_LABELS)) {
   comprobar(`etiquetaEntidad(${clave}) usa la etiqueta`, etiquetaEntidad(clave) === etiqueta);
 }
 
-const entidadesEsperadas = [
-  'venues', 'inscriptions', 'calendar', 'news', 'participants', 'competitions',
-  'results', 'teams', 'users', 'documents', 'categories', 'disciplines',
-  'survey', 'zones', 'metrics', 'User',
-];
+const entidadesEsperadas = [...ENTIDADES_AUDITADAS];
 const entidadesFaltantes = entidadesEsperadas.filter((e) => !AUDIT_ENTITY_LABELS[e]);
 comprobar(
   'toda entidad auditada conocida tiene etiqueta',
@@ -137,6 +140,32 @@ comprobar(
   tonoAccion('REJECT_INSCRIPTION') === 'peligro' && tonoAccion('DELETE') === 'peligro',
 );
 comprobar('las altas son de tono éxito', tonoAccion('CREATE') === 'exito');
+
+// -------------------------------------------------
+// 3b. Campos del detalle
+// -------------------------------------------------
+for (const [clave, etiqueta] of Object.entries(AUDIT_FIELD_LABELS)) {
+  comprobar(
+    `el campo ${clave} no se muestra como su nombre interno`,
+    etiqueta !== clave && etiqueta.trim() !== '',
+  );
+}
+comprobar(
+  'un campo desconocido se muestra legible',
+  etiquetaCampo('someNewField') === 'Some new field',
+  etiquetaCampo('someNewField'),
+);
+comprobar(
+  'los campos del detalle se traducen sin repetidos',
+  camposAuditoria({ startDate: 1, fromDate: 2, name: 3, firstName: 4 }).join('|') ===
+    'Fecha de inicio|Desde|Nombre',
+  camposAuditoria({ startDate: 1, fromDate: 2, name: 3, firstName: 4 }).join('|'),
+);
+comprobar('sin cambios no hay campos', camposAuditoria(null).length === 0);
+comprobar(
+  'la descripción resume acción y entidad',
+  descripcionAuditoria('CREATE', 'venues') === 'Alta · Sedes',
+);
 
 // -------------------------------------------------
 // 4. Autor y rango de fechas

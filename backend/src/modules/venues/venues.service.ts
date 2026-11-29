@@ -157,10 +157,17 @@ export class VenuesService {
     await this.asegurarAlcance(alcance, id);
     const venue = await this.findOneRaw(id);
 
-    // If venue has matches associated, soft delete by marking inactive
-    if (venue._count && venue._count.matches > 0) {
+    // `CalendarEvent.venueId` es un uuid suelto (sin @relation): la base no
+    // impide borrar una sede con eventos y éstos quedarían apuntando a una
+    // sede inexistente. Se cuentan a mano.
+    const eventos = await this.prisma.calendarEvent.count({
+      where: { venueId: id },
+    });
+
+    // If venue has matches or calendar events associated, soft delete by marking inactive
+    if ((venue._count && venue._count.matches > 0) || eventos > 0) {
       this.logger.log(
-        `Venue ${venue.name} has matches, soft-deleting (deactivating)`,
+        `Venue ${venue.name} has matches or events, soft-deleting (deactivating)`,
       );
       return toVenueResponse(
         await this.prisma.venue.update({

@@ -145,7 +145,12 @@ describe('Orden por `sortBy` (R11)', () => {
       const res = await get('/disciplines?sortBy=noExiste').expect(400);
 
       expect(res.body.statusCode).toBe(400);
-      expect(res.body.message).toBe('Error de validación');
+      // Antes: 'Error de validación'. Ahora el filtro devuelve el mensaje de
+      // validación, que ya está en castellano y es específico.
+      expect(res.body.message).toMatch(/^El campo de orden debe ser uno de:/);
+      expect(res.body.errors).toEqual([
+        { field: '', message: res.body.message },
+      ]);
     });
 
     it('no llega a consultar la base', async () => {

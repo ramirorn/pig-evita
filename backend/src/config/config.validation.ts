@@ -79,6 +79,10 @@ export const envSchema = z
     // CORS
     CORS_ORIGINS: z.string().default('http://localhost:5173'),
 
+    // Barrido de la zona de paso del DNI (staging/): borra lo vencido (> 2 h).
+    // Encendido por defecto; `false` lo apaga (en test ya está apagado).
+    DNI_STAGING_SWEEP_ENABLED: z.string().default('true'),
+
     // Sync de noticias del portal oficial (S19)
     //
     // Apagado por defecto: el timer diario sale a Internet, y eso se enciende a

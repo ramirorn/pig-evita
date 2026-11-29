@@ -86,7 +86,15 @@ export function useVenueForm({ initialData, onSuccess }: UseVenueFormOptions) {
       const saved = initialData
         ? await updateMutation.mutateAsync({
             id: initialData.id,
-            payload: { ...payload, isActive: values.isActive },
+            // En la edición un campo vacío viaja como `null` para borrarlo;
+            // `undefined` se omitiría del JSON y el valor viejo quedaría.
+            payload: {
+              ...payload,
+              capacity: payload.capacity ?? null,
+              latitude: payload.latitude ?? null,
+              longitude: payload.longitude ?? null,
+              isActive: values.isActive,
+            },
           })
         : await createMutation.mutateAsync(payload);
       onSuccess?.(saved);

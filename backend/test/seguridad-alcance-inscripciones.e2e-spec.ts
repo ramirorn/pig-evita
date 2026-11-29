@@ -33,6 +33,7 @@ import { ScopeService } from '../src/common/scope';
 import { Role } from '../src/common/constants';
 import { coincide, tabla } from './mocks/prisma-territorial';
 import { ACCESS_SIGN_OPTIONS } from './mocks/jwt-test';
+import { crearDniStaging } from './mocks/dni-staging';
 
 const ACCESS_SECRET = 'test-access-secret-de-mas-de-32-caracteres';
 const CONFIG: Record<string, unknown> = {
@@ -135,6 +136,8 @@ const cuerpo = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const dniStaging = crearDniStaging();
+
 let contador = 0;
 const sufijo = () => String(++contador).padStart(12, '0');
 
@@ -165,6 +168,10 @@ function crearPrisma() {
     category,
     team,
     inscription,
+    document: {
+      updateMany: jest.fn(() => Promise.resolve({ count: 0 })),
+      createMany: jest.fn(() => Promise.resolve({ count: 2 })),
+    },
     zoneDepartment: {
       findMany: jest.fn(({ where }: { where?: Record<string, unknown> } = {}) =>
         Promise.resolve([].filter((z) => coincide(z, where))),
@@ -193,6 +200,7 @@ describe('Seguridad del alta individual de inscripciones (e2e)', () => {
       controllers: [InscriptionsController],
       providers: [
         ...INSCRIPTION_PROVIDERS,
+        dniStaging.provider,
         ScopeService,
         JwtStrategy,
         { provide: PrismaService, useValue: prisma },
@@ -223,9 +231,12 @@ describe('Seguridad del alta individual de inscripciones (e2e)', () => {
     await app.close();
   });
 
+  const subDe = (role: Role, department: string | null) =>
+    `usuario-${role}-${department ?? 'provincia'}`;
+
   const token = (role: Role, department: string | null) =>
     jwt.sign({
-      sub: `usuario-${role}-${department ?? 'provincia'}`,
+      sub: subDe(role, department),
       email: `${role.toLowerCase()}@juegosevita.gob.ar`,
       role,
       department,
@@ -241,7 +252,8 @@ describe('Seguridad del alta individual de inscripciones (e2e)', () => {
     request(app.getHttpServer())
       .post('/inscriptions')
       .set('Authorization', `Bearer ${token(role, department)}`)
-      .send(body);
+      // El DNI va subido de antemano: los tokens son del mismo usuario que da el alta.
+      .send({ ...dniStaging.tokens(subDe(role, department)), ...body });
 
   // -------------------------------------------------
   // VULN-06 — alcance y coherencia del equipo

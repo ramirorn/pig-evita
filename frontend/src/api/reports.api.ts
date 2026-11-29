@@ -19,7 +19,22 @@ export interface TeamReportFilters {
   department?: string;
 }
 
+/** Departamentos y localidades que existen en los datos (`GET /reports/filters`). */
+export interface ReportFilterOptions {
+  departments: string[];
+  localities: { name: string; department: string }[];
+}
+
 export const reportsApi = {
+  /** Opciones de los filtros de exportación: sólo valores presentes en los datos. */
+  async filterOptions(): Promise<ReportFilterOptions> {
+    const { data } = await apiClient.get<ReportFilterOptions>('/reports/filters');
+    return {
+      departments: Array.isArray(data?.departments) ? data.departments : [],
+      localities: Array.isArray(data?.localities) ? data.localities : [],
+    };
+  },
+
   /** Export participants CSV or Excel */
   async exportParticipants(
     filters?: ParticipantReportFilters,

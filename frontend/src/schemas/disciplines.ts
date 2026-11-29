@@ -3,6 +3,7 @@
 // ===========================================
 import { z } from 'zod';
 import { DisciplineType, ResultType } from '@/types';
+import { isDisciplineIconKey } from '@/lib/disciplineIcons';
 import { MAX_TEXTO_LARGO, textoObligatorio, textoOpcional } from './_helpers';
 
 // ==========================================
@@ -59,6 +60,11 @@ export const disciplineSchema = z
       .int('La cantidad de suplentes debe ser un número entero')
       .min(0, 'El máximo de suplentes no puede ser negativo')
       .max(MAX_JUGADORES_EQUIPO, `Los suplentes no pueden superar ${MAX_JUGADORES_EQUIPO}`)
+      .nullish(),
+    // Clave del icono elegido. Opcional: sin elegir se deduce del nombre.
+    icon: z
+      .string()
+      .refine(isDisciplineIconKey, 'El icono elegido no es válido. Elegí uno de la lista.')
       .nullish(),
     // Orden de visualización en el listado público: sólo se usa para ordenar,
     // no admite negativos ni valores absurdos.

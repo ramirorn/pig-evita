@@ -58,6 +58,9 @@ export function InscriptionSteps({ wizard }: { wizard: InscriptionWizard }) {
           selectedCategory={wizard.selectedCategory}
           termsAccepted={wizard.termsAccepted}
           setTermsAccepted={wizard.setTermsAccepted}
+          dni={wizard.dni}
+          onDniSideChange={wizard.handleDniSideChange}
+          dniListo={wizard.dniListo}
           isSubmitting={wizard.isSubmitting}
           onBack={wizard.handleBackFromReview}
           onSubmit={wizard.handleSubmitInscription}

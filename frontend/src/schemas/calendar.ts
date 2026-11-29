@@ -3,7 +3,7 @@
 // ===========================================
 import { z } from 'zod';
 import { CompetitionStage } from '@/types';
-import { MAX_TEXTO_LARGO, textoObligatorio, nullishAVacio, textoOpcional, ISO_TIME_REGEX, esFechaDeCalendario, fechaOpcional } from './_helpers';
+import { MAX_TEXTO_LARGO, textoObligatorio, entradaTextoOpcional, textoOpcional, ISO_TIME_REGEX, esFechaDeCalendario, fechaOpcional } from './_helpers';
 
 // ==========================================
 // Calendar Event Schemas
@@ -29,9 +29,8 @@ export const calendarEventSchema = z
       .regex(ISO_TIME_REGEX, 'La hora de inicio debe tener el formato HH:MM (por ejemplo 09:30)'),
     hasEndDate: z.boolean().default(false),
     endDate: fechaOpcional('La fecha de fin no existe en el calendario. Revisá el día y el mes.'),
-    endTime: z
-      .preprocess(
-        nullishAVacio,
+    endTime: entradaTextoOpcional
+      .pipe(
         z
           .string()
           .trim()

@@ -13,5 +13,13 @@ export {
   tonoAccion,
   autorAuditoria,
   rangoAuditoria,
+  AUDIT_FIELD_LABELS,
+  etiquetaCampo,
+  camposAuditoria,
+  descripcionAuditoria,
 } from '@/lib/audit/auditLabels';
 export { AuditAction } from '../../backend/src/common/constants';
+export {
+  ACCIONES_AUDITADAS_EXTRA,
+  ENTIDADES_AUDITADAS,
+} from '../../backend/src/modules/audit/audit-catalog';

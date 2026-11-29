@@ -84,6 +84,7 @@ import { ScopeService } from '../src/common/scope';
 import { IS_PUBLIC_KEY, Role } from '../src/common/constants';
 import { coincide, tabla } from './mocks/prisma-territorial';
 import { ACCESS_SIGN_OPTIONS } from './mocks/jwt-test';
+import { crearDniStagingPermisivo } from './mocks/dni-staging';
 
 const ACCESS_SECRET = 'test-access-secret-de-mas-de-32-caracteres';
 const CONFIG: Record<string, unknown> = {
@@ -794,6 +795,19 @@ const RECETAS: Record<string, Receta> = {
       },
     ],
   },
+  // El DNI previo a la inscripción no cuelga de ningún participante: no hay fila
+  // de otro territorio que mirar, pero el endpoint tiene que estar en el barrido
+  // para que su respuesta no pueda filtrar nada.
+  'DocumentsController.stage': {
+    via: 'ESCRITURA',
+    invocaciones: () => [
+      {
+        etiqueta: 'subiendo el DNI antes de inscribir',
+        body: { documentType: 'DNI_FRENTE' },
+        adjuntarPdf: true,
+      },
+    ],
+  },
   'DocumentsController.upload': {
     via: 'ESCRITURA',
     invocaciones: (ctx) => [
@@ -1051,6 +1065,7 @@ export async function montarApp(): Promise<{
       ParticipantsService,
       TeamsService,
       ...INSCRIPTION_PROVIDERS,
+      crearDniStagingPermisivo().provider,
       DocumentsService,
       DashboardService,
       ScopeService,

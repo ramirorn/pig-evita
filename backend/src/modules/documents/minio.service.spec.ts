@@ -16,6 +16,9 @@ const mockMinioClient = {
   putObject: jest.fn(),
   presignedGetObject: jest.fn(),
   removeObject: jest.fn(),
+  statObject: jest.fn(),
+  copyObject: jest.fn(),
+  listObjectsV2: jest.fn(),
 };
 
 jest.mock('minio', () => ({
@@ -499,6 +502,69 @@ describe('MinioService', () => {
 
       await expect(service.onModuleInit()).resolves.toBeUndefined();
       expect(mockMinioClient.bucketExists).toHaveBeenCalledTimes(3);
+    });
+  });
+  describe('staging del DNI: statObject / copyObject / listObjects', () => {
+    it('statObject devuelve tamaño y fecha del objeto', async () => {
+      const lastModified = new Date();
+      mockMinioClient.statObject.mockResolvedValue({ size: 10, lastModified });
+
+      await expect(service.statObject('staging/a.png')).resolves.toEqual({
+        size: 10,
+        lastModified,
+      });
+    });
+
+    it('statObject devuelve null si no existe (sin tirar)', async () => {
+      mockMinioClient.statObject.mockRejectedValue(
+        Object.assign(new Error('Not Found'), { code: 'NotFound' }),
+      );
+
+      await expect(service.statObject('staging/a.png')).resolves.toBeNull();
+    });
+
+    it('copyObject copia del lado del servidor a una clave nueva y la devuelve', async () => {
+      mockMinioClient.copyObject.mockResolvedValue({});
+
+      const clave = await service.copyObject(
+        'staging/a.png',
+        'participants/inscripciones',
+        'dni.png',
+      );
+
+      expect(clave).toMatch(
+        /^participants\/inscripciones\/[0-9a-f-]{36}-dni\.png$/,
+      );
+      expect(mockMinioClient.copyObject).toHaveBeenCalledWith(
+        'juegos-evita',
+        clave,
+        '/juegos-evita/staging/a.png',
+      );
+    });
+
+    it('copyObject rechaza una clave de origen con ..', async () => {
+      await expect(
+        service.copyObject('staging/../x.png', 'participants', 'dni.png'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('listObjects junta nombre y fecha de lo que hay bajo el prefijo', async () => {
+      const fecha = new Date();
+      mockMinioClient.listObjectsV2.mockReturnValue(
+        (async function* () {
+          yield { name: 'staging/a.png', lastModified: fecha };
+          yield { prefix: 'staging/dir/' };
+        })(),
+      );
+
+      await expect(service.listObjects('staging/')).resolves.toEqual([
+        { name: 'staging/a.png', lastModified: fecha },
+      ]);
+      expect(mockMinioClient.listObjectsV2).toHaveBeenCalledWith(
+        'juegos-evita',
+        'staging/',
+        true,
+      );
     });
   });
 });

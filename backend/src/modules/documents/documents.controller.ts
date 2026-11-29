@@ -24,9 +24,12 @@ import {
   ApiBody,
 } from '@nestjs/swagger';
 import { DocumentsService } from './documents.service';
-import { UploadDocumentDto, ReviewDocumentDto } from './dto';
+import { UploadDocumentDto, ReviewDocumentDto, StageDocumentDto } from './dto';
+import { DniStagingService } from './dni-staging.service';
+import type { StagingDocumentType } from './dni-staging.service';
 import { FileSignaturePipe } from './file-signature.pipe';
 import { Audit, Roles, CurrentUser } from '../../common/decorators';
+import { Throttle } from '@nestjs/throttler';
 import { ACCIONES } from '../../common/constants';
 import { ScopeService } from '../../common/scope';
 import type { JwtPayload } from '../auth/interfaces';
@@ -40,6 +43,7 @@ const LIMITE_MULTER_DOCUMENTO = 6 * 1024 * 1024;
 export class DocumentsController {
   constructor(
     private readonly documentsService: DocumentsService,
+    private readonly dniStaging: DniStagingService,
     private readonly scope: ScopeService,
   ) {}
 
@@ -92,6 +96,56 @@ export class DocumentsController {
       body.type,
       file,
       await this.scope.alcanceDe(actor),
+    );
+  }
+
+  /**
+   * Subida previa del DNI (antes de que exista la inscripción). Devuelve un
+   * `stagingToken` que el alta reclama. Mismos roles que el alta: quien puede
+   * inscribir puede adjuntar el DNI. Cupo propio por IP: un plantel de 16 son
+   * 32 archivos, pero nadie necesita más de 60 por minuto.
+   */
+  @Post('staging')
+  @Roles(...ACCIONES.INSCRIPTION_CREATE)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: LIMITE_MULTER_DOCUMENTO,
+        files: 1,
+        fields: 5,
+        fieldSize: 1024,
+      },
+    }),
+  )
+  @ApiOperation({
+    summary: 'Subir el DNI antes de inscribir (staging)',
+    description:
+      'Guarda el archivo en una zona provisoria y devuelve un token de un solo ' +
+      'uso (vigente 2 horas) que se manda al crear la inscripción. Mismas ' +
+      'reglas de formato, tamaño y contenido que POST /documents/upload.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ type: StageDocumentDto })
+  @ApiResponse({
+    status: 201,
+    description: 'Archivo en staging + stagingToken',
+  })
+  async stage(
+    @Body() body: StageDocumentDto,
+    @UploadedFile(
+      new ParseFilePipeBuilder()
+        .addMaxSizeValidator({ maxSize: 5 * 1024 * 1024 })
+        .build({ errorHttpStatusCode: HttpStatus.UNPROCESSABLE_ENTITY }),
+      FileSignaturePipe,
+    )
+    file: Express.Multer.File,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.dniStaging.stage(
+      file,
+      body.documentType as StagingDocumentType,
+      userId,
     );
   }
 
