@@ -2,7 +2,10 @@
 # Arranque del backend en Docker (uso local).
 #   1. Aplica las migraciones pendientes (no borra datos).
 #   2. Si la base está vacía (primer arranque), carga los datos de prueba.
-#   3. Levanta la API.
+#   3. Si la base ya tiene datos, alinea la contraseña del administrador con
+#      SEED_ADMIN_PASSWORD del .env (sync-admin): así un rebuild, un .env nuevo
+#      o una contraseña cambiada en el .env nunca dejan a nadie afuera.
+#   4. Levanta la API.
 #
 # La seed NO corre en cada arranque: borra y recrea los eventos del calendario
 # y los partidos de prueba, así que repetirla pisaría lo cargado a mano.
@@ -34,6 +37,10 @@ elif [ "$USUARIOS" = "-1" ]; then
   echo "[pgd-evita] No se pudo contar los usuarios de la base: se omite la seed."
 else
   echo "[pgd-evita] La base ya tiene datos (${USUARIOS} usuarios): se omite la seed."
+  if [ "${SEED_ADMIN_SYNC_ON_START:-true}" = "true" ]; then
+    # No es fatal: si falla, la API arranca igual y el log dice por qué.
+    node dist/prisma/sync-admin.js || echo "[pgd-evita] No se pudo sincronizar el administrador (ver arriba)."
+  fi
 fi
 
 echo "[pgd-evita] Iniciando API en el puerto ${PORT:-3000}..."

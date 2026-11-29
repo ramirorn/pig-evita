@@ -115,6 +115,10 @@ services:
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@juegosevita.gob.ar}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?definir SEED_ADMIN_PASSWORD en .env}
       SEED_ON_START: ${SEED_ON_START:-true}
+      # En cada arranque la contraseña del administrador se alinea con
+      # SEED_ADMIN_PASSWORD (backend/prisma/sync-admin.ts): cambiarla en el .env y
+      # correr `docker compose up -d` alcanza. `false` para desactivarlo.
+      SEED_ADMIN_SYNC_ON_START: ${SEED_ADMIN_SYNC_ON_START:-true}
       NEWS_SYNC_ENABLED: "false"
     depends_on:
       postgres:

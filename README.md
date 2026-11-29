@@ -22,7 +22,19 @@ npm run setup
 3. Deja cargados los datos de prueba (el primer arranque con la base vacía corre la seed solo).
 4. Muestra cómo entrar. La primera vez imprime la contraseña del admin; queda guardada en `.env` (`SEED_ADMIN_PASSWORD`).
 
+Si no hay `.env` pero quedó la base de un arranque anterior, `setup` se detiene en vez de inventar secretos nuevos que no abrirían esa base: recuperá el `.env` anterior o empezá de cero.
+
 **Cómo entrar:** http://localhost:8080 (panel en `/login`), usuario `admin@juegosevita.gob.ar` (o el `SEED_ADMIN_EMAIL` de `.env`).
+
+**Credenciales del admin** (desde `backend/`):
+
+| Comando | Qué hace |
+| --- | --- |
+| `npm run admin:credenciales` | Muestra el panel, el usuario y la contraseña (`SEED_ADMIN_PASSWORD` del `.env` de la raíz) y comprueba que la base la acepte. |
+| `npm run admin:sync` | Pone en la base la contraseña del `.env` y suelta los bloqueos por intentos fallidos (límite por IP y por cuenta). Usalo si el panel responde "demasiados intentos". |
+| `npm run setup -- --fresh` | Empieza de cero: **borra** base, Redis y archivos subidos (`docker compose down -v`), guarda el `.env` viejo como `.env.anterior-<fecha>` y crea uno nuevo. Pide escribir `borrar`. |
+
+Cada arranque del backend alinea la contraseña del admin con `SEED_ADMIN_PASSWORD`, así que reconstruir (`docker compose up -d --build`) nunca deja afuera al admin. Para usar una contraseña de equipo, editá `SEED_ADMIN_PASSWORD` en el `.env` de la raíz (12 caracteres o más y sin palabras de plantilla como `password`, `secret`, `admin123`, `123456`, `example` o `change-me`: la lista completa está en `backend/src/common/security/forbidden-secrets.ts`; si no, el backend no arranca) y corré `docker compose up -d` en la raíz. El `.env` no está dentro del contenedor a propósito (`.dockerignore` lo excluye): Docker Compose lo lee en la raíz y pasa cada valor como variable de entorno.
 
 **Recargar los datos de prueba** (desde `backend/`):
 

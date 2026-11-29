@@ -10,5 +10,9 @@
     "sourceMap": false,
     "incremental": false
   },
-  "include": ["prisma/seed.ts", "prisma/seed-survey-responses.ts"]
+  "include": [
+    "prisma/seed.ts",
+    "prisma/seed-survey-responses.ts",
+    "prisma/sync-admin.ts"
+  ]
 }

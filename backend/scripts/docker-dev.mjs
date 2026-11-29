@@ -6,6 +6,12 @@
 //
 //   npm run setup               PC nueva: crea .env (si no existe), construye y
 //                               levanta todo, y deja los datos de prueba.
+//   npm run setup -- --fresh    Empieza de cero: borra los volúmenes (base,
+//                               Redis, MinIO) y crea un .env nuevo.
+//   npm run admin:credenciales  Muestra usuario y contraseña del panel y
+//                               comprueba que el login ande.
+//   npm run admin:sync          Alinea la contraseña del admin con el .env
+//                               (y le quita el bloqueo por intentos fallidos).
 //   npm run db:demo             Recarga los datos de prueba (idempotente).
 //   npm run db:demo:reset       Vacía la base y la recarga desde cero.
 //                               `npm run db:demo:reset -- --yes` no pregunta.
@@ -15,8 +21,8 @@
 // un clon recién bajado, antes de cualquier `npm install`. Llama al CLI de
 // Docker con argumentos (sin shell), así anda igual en Windows, Linux y macOS.
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +36,9 @@ const DB_USER = 'evita_user';
 const DB_NAME = 'juegos_evita';
 const DEFAULT_ADMIN_EMAIL = 'admin@juegosevita.gob.ar';
 const SEED_JS = 'dist/prisma/seed.js';
+const SYNC_ADMIN_JS = 'dist/prisma/sync-admin.js';
+// Volumen de Postgres del stack (proyecto `pgd-evita` de docker-compose.yml).
+const POSTGRES_VOLUME = 'pgd-evita_postgres_data';
 
 // --------------------------------------------------------------- salida ----
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -243,6 +252,62 @@ function createRootEnv() {
   return values;
 }
 
+/** ¿Ya existe la base de un arranque anterior? */
+function postgresVolumeExists() {
+  return run('docker', ['volume', 'inspect', POSTGRES_VOLUME]).status === 0;
+}
+
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+
+/**
+ * ¿La base acepta la SEED_ADMIN_PASSWORD que recibió el contenedor? Compara
+ * contra el hash guardado (sync-admin --check), sin pasar por /auth/login: así
+ * comprobar no gasta intentos del límite por IP ni del bloqueo por cuenta.
+ * Devuelve true/false, o null si el backend no está corriendo.
+ */
+function adminPasswordAccepted() {
+  const r = compose([
+    'exec',
+    '-T',
+    'backend',
+    'node',
+    SYNC_ADMIN_JS,
+    '--check',
+  ]);
+  if (r.status === 0) return true;
+  if (r.status === 3) return false;
+  return null;
+}
+
+/** Borra los contadores del límite de pedidos (throttle:*) del Redis local. */
+function clearRateLimits() {
+  const script =
+    'n=0; for k in $(redis-cli --scan --pattern "throttle:*"); do ' +
+    'redis-cli DEL "$k" >/dev/null; n=$((n+1)); done; echo $n';
+  const r = compose(['exec', '-T', 'redis', 'sh', '-c', script]);
+  if (r.status !== 0) {
+    warn(
+      `No se pudo limpiar el límite de pedidos en Redis: ${r.stderr.trim()}`,
+    );
+    return;
+  }
+  info(`Contadores del límite de pedidos borrados: ${r.stdout.trim() || 0}`);
+}
+
+/** ¿El contenedor tiene la misma SEED_ADMIN_PASSWORD que el .env? (sin mostrarla) */
+function containerPasswordMatches(env) {
+  const r = compose([
+    'exec',
+    '-T',
+    'backend',
+    'node',
+    '-e',
+    "process.stdout.write(require('crypto').createHash('sha256').update(process.env.SEED_ADMIN_PASSWORD||'').digest('hex'))",
+  ]);
+  if (r.status !== 0) return null;
+  return r.stdout.trim() === sha256(env.SEED_ADMIN_PASSWORD);
+}
+
 // ------------------------------------------------------------- pasos -------
 function migrate() {
   step('Aplicando migraciones (prisma migrate deploy)');
@@ -321,6 +386,33 @@ function printSummary(env, { showPassword = false } = {}) {
   }
   if (minioPort) info(`MinIO:       http://localhost:${minioPort} (consola)`);
   info('Studio:      npm run db:studio:docker   (desde backend/)');
+  info(
+    'Ver usuario y contraseña en cualquier momento: npm run admin:credenciales',
+  );
+}
+
+async function confirmFresh(yes) {
+  warn(
+    bold(
+      'setup --fresh BORRA la base, Redis y los archivos subidos de este stack ' +
+        '(docker compose down -v) y crea un .env nuevo con secretos nuevos.',
+    ),
+  );
+  if (yes) {
+    info('--yes: se omite la confirmación.');
+    return;
+  }
+  if (!process.stdin.isTTY) {
+    fail(
+      'Sin terminal interactiva: confirmá con `npm run setup -- --fresh --yes`.',
+    );
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = (await rl.question('    Escribí "borrar" para continuar: '))
+    .trim()
+    .toLowerCase();
+  rl.close();
+  if (answer !== 'borrar') fail('Cancelado: no se borró nada.');
 }
 
 async function confirmReset(yes) {
@@ -350,13 +442,36 @@ async function confirmReset(yes) {
 }
 
 // ------------------------------------------------------------ comandos -----
-async function cmdSetup() {
+async function cmdSetup({ fresh, yes }) {
   assertDocker();
+
+  if (fresh) {
+    await confirmFresh(yes);
+    step('Empezando de cero: bajando el stack y borrando sus volúmenes');
+    composeOrFail(['down', '-v', '--remove-orphans'], 'docker compose down -v');
+    if (existsSync(ENV_FILE)) {
+      const backup = `${ENV_FILE}.anterior-${Date.now()}`;
+      renameSync(ENV_FILE, backup);
+      info(`El .env anterior quedó como ${backup}`);
+    }
+  }
 
   step('Archivo de secretos (.env de la raíz)');
   let created = false;
   if (existsSync(ENV_FILE)) {
     info(`${ENV_FILE} ya existe: no se toca.`);
+  } else if (postgresVolumeExists()) {
+    // La base ya se inicializó con la DB_PASSWORD y la contraseña del admin de
+    // un .env anterior. Uno nuevo traería otros secretos al azar: Postgres
+    // rechazaría la conexión y el admin no podría entrar. No se inventa nada.
+    fail(
+      `No existe ${ENV_FILE}, pero la base de un arranque anterior sí ` +
+        `(volumen ${POSTGRES_VOLUME}).\n` +
+        '    Un .env nuevo tendría otras contraseñas y no abriría esa base. Elegí:\n' +
+        '      a) Recuperar el .env anterior (otra copia del proyecto, un compañero).\n' +
+        '      b) Empezar de cero (BORRA la base y los archivos subidos):\n' +
+        '           npm run setup -- --fresh',
+    );
   } else {
     createRootEnv();
     created = true;
@@ -410,6 +525,80 @@ async function cmdDemo({ reset, yes }) {
   console.log(`\n${bold('Listo.')}`);
 }
 
+async function cmdCredenciales() {
+  const env = readRootEnv();
+  const email = env.SEED_ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL;
+  step('Credenciales del panel (stack Docker local)');
+  info(
+    `Panel:       http://localhost:${publishedPort('frontend', 80) ?? '8080'}/login`,
+  );
+  info(`Usuario:     ${email}`);
+  info(`Contraseña:  ${env.SEED_ADMIN_PASSWORD}`);
+  info(`             (SEED_ADMIN_PASSWORD en ${ENV_FILE})`);
+
+  if (run('docker', ['info']).status !== 0) {
+    warn('Docker no está andando: no se pudo comprobar el login.');
+    return;
+  }
+  const coincide = containerPasswordMatches(env);
+  if (coincide === null) {
+    info('El backend no está corriendo: levantalo con `docker compose up -d`.');
+    return;
+  }
+  if (!coincide) {
+    warn(
+      'El contenedor arrancó con otra SEED_ADMIN_PASSWORD (el .env cambió después). ' +
+        'Corré `npm run admin:sync`.',
+    );
+    return;
+  }
+  const aceptada = adminPasswordAccepted();
+  if (aceptada === null) {
+    warn(
+      'No se pudo comprobar (¿imagen vieja?). Reconstruí con `docker compose up -d --build`.',
+    );
+  } else if (aceptada) {
+    info('Comprobado: la base acepta esta contraseña.');
+    info(
+      'Si el panel responde "demasiados intentos", corré `npm run admin:sync` ' +
+        '(limpia los bloqueos).',
+    );
+  } else {
+    warn('La base tiene otra contraseña. Corré `npm run admin:sync`.');
+  }
+}
+
+async function cmdAdminSync() {
+  assertDocker();
+  const env = readRootEnv();
+  step('Aplicando el .env al stack (recrea el backend si cambió algo)');
+  stackUp();
+  const has = compose(['exec', '-T', 'backend', 'test', '-f', SYNC_ADMIN_JS]);
+  if (has.status !== 0) {
+    fail(
+      `La imagen del backend no trae ${SYNC_ADMIN_JS}.\n` +
+        '    Reconstruila con `docker compose up -d --build` en la raíz y repetí.',
+    );
+  }
+  step('Alineando la contraseña del administrador con el .env');
+  composeOrFail(['exec', '-T', 'backend', 'node', SYNC_ADMIN_JS], 'sync-admin');
+  // Intentos con la contraseña vieja dejan dos bloqueos: el límite de 5 logins
+  // cada 15 minutos por IP (en Redis) y el bloqueo por cuenta (en Redis, que
+  // sync-admin ya borró, y en la memoria del backend). Se sueltan los dos.
+  step('Soltando los bloqueos por intentos de login');
+  clearRateLimits();
+  composeOrFail(['restart', 'backend'], 'reiniciar el backend');
+  stackUp({ services: ['backend'] });
+  if (adminPasswordAccepted())
+    info('Comprobado: la base acepta la contraseña del .env.');
+  else
+    warn(
+      'La base sigue sin aceptar la contraseña: revisá los logs del backend.',
+    );
+  info(`Usuario: ${env.SEED_ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL}`);
+  info('Contraseña: npm run admin:credenciales');
+}
+
 async function cmdStudio(extraArgs) {
   assertDocker();
   const env = readRootEnv();
@@ -447,7 +636,10 @@ async function cmdStudio(extraArgs) {
 
 // ---------------------------------------------------------------- main -----
 const USAGE = `Uso: node scripts/docker-dev.mjs <comando>
-  setup                 PC nueva: .env + build + stack + datos de prueba
+  setup [--fresh] [--yes] PC nueva: .env + build + stack + datos de prueba
+                          (--fresh borra los volúmenes y crea un .env nuevo)
+  credenciales          muestra usuario y contraseña del panel y comprueba que la base la acepte
+  admin-sync            alinea la contraseña del admin con el .env
   demo [--reset] [--yes]  recarga los datos de prueba (--reset vacía la base antes)
   studio [args]         Prisma Studio contra la base de Docker`;
 
@@ -456,7 +648,14 @@ async function main() {
   const flags = new Set(rest);
   switch (command) {
     case 'setup':
-      return cmdSetup();
+      return cmdSetup({
+        fresh: flags.has('--fresh'),
+        yes: flags.has('--yes') || flags.has('-y'),
+      });
+    case 'credenciales':
+      return cmdCredenciales();
+    case 'admin-sync':
+      return cmdAdminSync();
     case 'demo':
       return cmdDemo({
         reset: flags.has('--reset'),
