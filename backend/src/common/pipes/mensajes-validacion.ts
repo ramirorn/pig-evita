@@ -141,8 +141,12 @@ const REGLAS: readonly Regla[] = [
     armar: (s, pl) => `${s} ${debe(pl)} ser un teléfono válido.`,
   },
   {
-    patron: /must be one of the following values: (.+)$/i,
-    armar: (s, pl, m) => `${s} ${debe(pl)} ser uno de estos valores: ${m[1]}.`,
+    // Sin listar los valores: son códigos internos (ROUND_ROBIN, BIRTH_YEAR)
+    // que no le dicen nada a quien completa el formulario, que siempre elige
+    // de una lista.
+    patron: /must be one of the following values/i,
+    armar: (s, pl) =>
+      `${s} no ${pl ? 'son opciones válidas' : 'es una opción válida'}. Elegí una de la lista.`,
   },
   {
     patron: /must not be one of the following values/i,

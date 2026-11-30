@@ -40,7 +40,7 @@ export class CreateParticipantDto {
 
   @ApiProperty({ description: 'Sexo', enum: ['MASCULINO', 'FEMENINO'] })
   @IsEnum(Sex, {
-    message: 'Sexo inválido. Valores permitidos: MASCULINO, FEMENINO',
+    message: 'El sexo no es una opción válida. Elegí masculino o femenino.',
   })
   sex: Sex;
 

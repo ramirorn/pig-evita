@@ -24,7 +24,10 @@ export class CreateDisciplineDto {
   name: string;
 
   @ApiProperty({ description: 'Tipo de disciplina', enum: DisciplineType })
-  @IsEnum(DisciplineType, { message: 'Tipo inválido (INDIVIDUAL, EQUIPO)' })
+  @IsEnum(DisciplineType, {
+    message:
+      'El tipo de disciplina no es válido. Elegí individual o por equipo.',
+  })
   type: DisciplineType;
 
   @ApiProperty({ description: 'Tipo de resultado esperado', enum: ResultType })
@@ -159,7 +162,8 @@ export class DisciplineResponseDto {
   maxSuplentes: number | null;
 
   @ApiPropertyOptional({
-    description: 'Clave del icono elegido (null ⇒ el frontend lo deduce del nombre)',
+    description:
+      'Clave del icono elegido (null ⇒ el frontend lo deduce del nombre)',
     enum: DISCIPLINE_ICON_KEYS,
     nullable: true,
   })

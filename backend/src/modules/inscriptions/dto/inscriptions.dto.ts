@@ -429,7 +429,8 @@ export class InscriptionFilterDto extends PaginationQueryDto {
   // F-01 — sin validar, un estado inexistente llegaba al `where` de Prisma y
   // explotaba en un 500 con la invocación de la consulta en el cuerpo.
   @IsEnum(InscriptionStatus, {
-    message: 'El estado debe ser PENDIENTE, REVISADA, APROBADA o RECHAZADA',
+    message:
+      'El estado no es una opción válida. Elegí pendiente, revisada, aprobada o rechazada.',
   })
   status?: InscriptionStatus;
 

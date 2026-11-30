@@ -107,7 +107,9 @@ describe('ValidationPipe en castellano', () => {
     expect(por.teamId).toBe(
       'El equipo tiene un identificador que no es válido.',
     );
-    expect(por.role).toBe('El rol debe ser uno de estos valores: a, b.');
+    expect(por.role).toBe(
+      'El rol no es una opción válida. Elegí una de la lista.',
+    );
     expect(por.descripcion).toBe(
       'La descripción debe tener al menos 3 caracteres.',
     );

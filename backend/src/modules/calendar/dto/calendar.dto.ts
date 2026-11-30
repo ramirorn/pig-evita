@@ -59,7 +59,9 @@ export class CreateCalendarEventDto {
   )
   // F-24 — un id que no es UUID llegaba a Prisma y respondía 500 con el
   // detalle de la consulta. La existencia se verifica en el service.
-  @Matches(UUID_FORMAT, { message: 'venueId debe ser un UUID válido' })
+  @Matches(UUID_FORMAT, {
+    message: 'La sede elegida no es válida. Elegila de la lista.',
+  })
   venueId?: string;
 
   @ApiPropertyOptional({ description: 'ID de la disciplina' })
@@ -70,7 +72,9 @@ export class CreateCalendarEventDto {
       o.disciplineId !== null &&
       o.disciplineId !== undefined,
   )
-  @Matches(UUID_FORMAT, { message: 'disciplineId debe ser un UUID válido' })
+  @Matches(UUID_FORMAT, {
+    message: 'La disciplina elegida no es válida. Elegila de la lista.',
+  })
   disciplineId?: string;
 
   @ApiPropertyOptional({ description: 'Publicar inmediatamente' })

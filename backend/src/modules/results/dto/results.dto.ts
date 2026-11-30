@@ -54,7 +54,7 @@ export class UpdateResultDto {
     validator: {
       validate: (valor: unknown) => esScoreDataValido(valor),
       defaultMessage: () =>
-        `scoreData debe ser un objeto plano de hasta ${MAXIMO_CLAVES_SCORE} claves con números, textos de hasta ${MAXIMO_LARGO_SCORE} caracteres o booleanos`,
+        `Los datos del puntaje tienen un formato que no es válido: hasta ${MAXIMO_CLAVES_SCORE} datos, cada uno número, sí/no o texto de hasta ${MAXIMO_LARGO_SCORE} caracteres.`,
     },
   })
   scoreData?: Record<string, string | number | boolean>;

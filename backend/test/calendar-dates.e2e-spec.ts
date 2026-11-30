@@ -267,8 +267,9 @@ describe('Calendario (e2e)', () => {
       venueId,
       isPublished: true,
     }).expect(200);
-    const data = (update.mock.calls[0] as [{ data: Record<string, unknown> }])[0]
-      .data;
+    const data = (
+      update.mock.calls[0] as [{ data: Record<string, unknown> }]
+    )[0].data;
     expect(data.venueId).toBe(venueId);
     expect(data.startDate).toEqual(new Date('2026-12-12T12:00:00.000Z'));
   });
@@ -287,15 +288,18 @@ describe('Calendario (e2e)', () => {
       disciplineId: null,
       isPublished: true,
     }).expect(201);
-    const data = (create.mock.calls[0] as [{ data: Record<string, unknown> }])[0]
-      .data;
+    const data = (
+      create.mock.calls[0] as [{ data: Record<string, unknown> }]
+    )[0].data;
     expect(data.venueId).toBe(venueId);
   });
 
   it('quitar la sede (venueId null o vacío) la deja en null', async () => {
     await editar({ venueId: null }).expect(200);
     await editar({ venueId: '' }).expect(200);
-    for (const call of update.mock.calls as [{ data: Record<string, unknown> }][]) {
+    for (const call of update.mock.calls as [
+      { data: Record<string, unknown> },
+    ][]) {
       expect(call[0].data.venueId).toBeNull();
     }
     expect(venueFindUnique).not.toHaveBeenCalled();
@@ -303,7 +307,11 @@ describe('Calendario (e2e)', () => {
 
   it('un venueId que no tiene forma de UUID sigue dando 400', async () => {
     await editar({ venueId: 'no-uuid' }).expect(400);
-    await editar({ venueId: '1111-1111' }).expect(400);
+    const res = await editar({ venueId: '1111-1111' }).expect(400);
+    // El mensaje habla de la sede, no del campo interno `venueId`.
+    const cuerpo = JSON.stringify(res.body);
+    expect(cuerpo).toContain('La sede elegida no es válida');
+    expect(cuerpo).not.toContain('venueId');
   });
 
   it('editar con una sede inexistente → 404 y no actualiza', async () => {

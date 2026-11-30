@@ -52,7 +52,7 @@ export class ReviewDocumentDto {
   })
   // F-08 — la revisión sólo decide: volver a PENDIENTE no es una revisión.
   @IsIn([DocumentStatus.APROBADO, DocumentStatus.RECHAZADO], {
-    message: 'El estado de la revisión debe ser APROBADO o RECHAZADO',
+    message: 'La revisión tiene que ser aprobada o rechazada.',
   })
   status: DocumentStatus;
 
