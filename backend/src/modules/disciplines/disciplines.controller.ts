@@ -25,13 +25,7 @@ import {
   DisciplineFilterDto,
   DisciplineResponseDto,
 } from './dto';
-import {
-  Roles,
-  Public,
-  CacheControl,
-  CACHE_TTL,
-  PublicReadThrottle,
-} from '../../common/decorators';
+import { Roles, Public, PublicReadThrottle } from '../../common/decorators';
 import { ACCIONES } from '../../common/constants';
 
 @ApiTags('Disciplines')
@@ -63,7 +57,10 @@ export class DisciplinesController {
   @Get()
   @Public() // Lista de disciplinas puede ser consultada sin login para armar combos en frontend
   @PublicReadThrottle()
-  @CacheControl(CACHE_TTL.CATALOG)
+  // Sin `@CacheControl` (igual que GET /venues): con `public, max-age=600` el
+  // navegador seguía mostrando el ícono o el nombre viejo en /disciplinas hasta
+  // 10-20 min después de que el admin los cambiara. Sin el encabezado el
+  // navegador revalida siempre y Express responde 304 por ETag si no cambió.
   @ApiOperation({
     summary: 'Listar disciplinas',
     description: 'Endpoint público. Paginado y filtrado.',

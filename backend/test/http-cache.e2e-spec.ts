@@ -2,7 +2,7 @@
 // E2E — compression + Cache-Control (T18 / Q1, Q4, Q7, Q8)
 // ===========================================
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { Controller, Get, INestApplication } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -11,6 +11,25 @@ import http from 'node:http';
 import { DisciplinesController } from '../src/modules/disciplines/disciplines.controller';
 import { DisciplinesService } from '../src/modules/disciplines/disciplines.service';
 import { CacheControlInterceptor } from '../src/common/interceptors';
+import {
+  CACHE_TTL,
+  CacheControl,
+} from '../src/common/decorators/cache-control.decorator';
+
+/**
+ * Catálogo cacheable de prueba. `GET /disciplines` dejó de llevar
+ * `@CacheControl`: el ícono que elige el admin tardaba hasta 20 minutos en verse
+ * en /disciplinas (la misma falla que tenían las sedes). El interceptor se sigue
+ * probando sobre este controlador mínimo.
+ */
+@Controller('catalogo-de-prueba')
+class CatalogoDePruebaController {
+  @Get()
+  @CacheControl(CACHE_TTL.CATALOG)
+  listar() {
+    return { items: [] };
+  }
+}
 
 /** Payload grande: `compression` no comprime respuestas de menos de 1 KB. */
 const DISCIPLINES = Array.from({ length: 40 }, (_, i) => ({
@@ -55,7 +74,7 @@ async function medirRespuesta(encoding: string): Promise<number> {
 describe('Cache HTTP — compression + Cache-Control (e2e)', () => {
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      controllers: [DisciplinesController],
+      controllers: [DisciplinesController, CatalogoDePruebaController],
       providers: [
         {
           provide: DisciplinesService,
@@ -121,13 +140,21 @@ describe('Cache HTTP — compression + Cache-Control (e2e)', () => {
   // Q4, Q7, Q8 — Cache-Control
   // -------------------------------------------------
   describe('@CacheControl', () => {
-    it('marca el listado público como cacheable 10 minutos', async () => {
+    it('marca un catálogo con @CacheControl como cacheable 10 minutos', async () => {
       const res = await request(app.getHttpServer())
-        .get('/disciplines')
+        .get('/catalogo-de-prueba')
         .expect(200);
 
       expect(res.headers['cache-control']).toContain('public');
       expect(res.headers['cache-control']).toContain('max-age=600');
+    });
+
+    it('el listado público de disciplinas no se cachea: un ícono nuevo se ve al instante', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/disciplines')
+        .expect(200);
+
+      expect(res.headers['cache-control']).toBeUndefined();
       expect(res.headers['vary']).toContain('Accept-Encoding');
     });
 

@@ -15,7 +15,7 @@
 // el `Vary` de los endpoints públicos, y tiene que seguir en verde. Acá se
 // vuelve a verificar desde el otro lado.
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { Controller, Get, INestApplication } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
@@ -36,6 +36,26 @@ import { PrismaService } from '../src/database/prisma.service';
 import { ScopeService } from '../src/common/scope';
 import { Role } from '../src/common/constants';
 import { ACCESS_SIGN_OPTIONS } from './mocks/jwt-test';
+import { Public } from '../src/common/decorators';
+import {
+  CACHE_TTL,
+  CacheControl,
+} from '../src/common/decorators/cache-control.decorator';
+
+/**
+ * Catálogo público cacheable de prueba. `GET /disciplines` dejó de llevar
+ * `@CacheControl` (el ícono nuevo tardaba en verse), así que el encabezado
+ * público se verifica sobre este controlador mínimo.
+ */
+@Controller('catalogo-de-prueba')
+class CatalogoDePruebaController {
+  @Get()
+  @Public()
+  @CacheControl(CACHE_TTL.CATALOG)
+  listar() {
+    return { items: [] };
+  }
+}
 
 const ACCESS_SECRET = 'test-access-secret-de-mas-de-32-caracteres';
 const CONFIG: Record<string, unknown> = {
@@ -103,7 +123,11 @@ describe('Cache-Control en respuestas privadas (R16)', () => {
           signOptions: ACCESS_SIGN_OPTIONS,
         }),
       ],
-      controllers: [DisciplinesController, ParticipantsController],
+      controllers: [
+        DisciplinesController,
+        ParticipantsController,
+        CatalogoDePruebaController,
+      ],
       providers: [
         // R05 — los services acotados por territorio inyectan ScopeService.
         ScopeService,
@@ -210,7 +234,7 @@ describe('Cache-Control en respuestas privadas (R16)', () => {
   // -------------------------------------------------
   describe('sin Authorization', () => {
     it('el endpoint público con @CacheControl conserva su public/max-age', async () => {
-      const res = await get('/disciplines').expect(200);
+      const res = await get('/catalogo-de-prueba').expect(200);
 
       expect(res.headers['cache-control']).toContain('public');
       expect(res.headers['cache-control']).toContain('max-age=600');
@@ -218,7 +242,7 @@ describe('Cache-Control en respuestas privadas (R16)', () => {
     });
 
     it('y conserva su Vary', async () => {
-      const res = await get('/disciplines').expect(200);
+      const res = await get('/catalogo-de-prueba').expect(200);
       expect(res.headers['vary']).toContain('Accept-Encoding');
       expect(res.headers['vary']).toContain('Origin');
     });
