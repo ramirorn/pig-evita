@@ -1,7 +1,7 @@
 // ===========================================
 // useInscriptionWizard — estado del asistente de inscripción (pública y delegados)
 // ===========================================
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type React from 'react';
 import { toast } from 'sonner';
 import { Sex, type Inscription } from '@/types';
@@ -19,6 +19,7 @@ import {
   type StagedSide,
 } from '@/lib/documents/dniStaging';
 import { logError } from '@/lib/logger';
+import { getFriendlyError } from '@/lib/utils';
 import { participantSchema } from '@/schemas';
 import { copiarAlPortapapeles, MENSAJE_COPIA_FALLIDA } from '@/lib/clipboard';
 import type { InscriptionFormData } from './StepPersonalData';
@@ -28,6 +29,13 @@ import {
   evaluarRango,
   formatCategoryRange,
 } from '@/lib/categoryRange';
+import {
+  borrarBorradorIndividual,
+  guardarBorradorIndividual,
+  hayDatosCargados,
+  leerBorradorIndividual,
+  restaurarBorradorIndividual,
+} from './individualDraft';
 
 /** 1: Personal, 2: Disciplina, 3: Confirmación, 4: Credencial. */
 export type WizardStep = 1 | 2 | 3 | 4;
@@ -98,16 +106,72 @@ export function useInscriptionWizard({
   logScope = 'InscriptionPage',
   preselection,
 }: InscriptionWizardOptions = {}) {
-  const [step, setStep] = useState<WizardStep>(1);
-  const [formData, setFormData] = useState<InscriptionFormData>(() =>
-    formularioInicial(preselection),
+  const preDisciplineId = preselection?.disciplineId;
+  const preCategoryId = preselection?.categoryId;
+  /** El formulario recién abierto: contra esto se decide si hay algo cargado. */
+  const inicial = useMemo(
+    () =>
+      formularioInicial(
+        preDisciplineId !== undefined && preCategoryId !== undefined
+          ? { disciplineId: preDisciplineId, categoryId: preCategoryId }
+          : undefined,
+      ),
+    [preDisciplineId, preCategoryId],
   );
-  const [termsAccepted, setTermsAccepted] = useState(false);
+
+  // Borrador (`individualDraft.ts`): se lee una sola vez, al montar, y de ahí
+  // sale el estado inicial. Leerlo en el inicializador —y no en un efecto— evita
+  // un primer render vacío que el guardado automático tomaría por "no hay nada".
+  const [restauracion] = useState(() => {
+    const borrador = leerBorradorIndividual();
+    return borrador ? restaurarBorradorIndividual(borrador, preselection, Date.now()) : null;
+  });
+
+  const [step, setStep] = useState<WizardStep>(restauracion?.step ?? 1);
+  const [formData, setFormDataState] = useState<InscriptionFormData>(
+    () => restauracion?.formData ?? formularioInicial(preselection),
+  );
+  const [termsAccepted, setTermsAcceptedState] = useState(restauracion?.termsAccepted ?? false);
   const [createdInscription, setCreatedInscription] = useState<Inscription | null>(null);
   // El DNI se sube ANTES de inscribir (staging): acá viven sus tokens.
-  const [dni, setDni] = useState<StagedDni>({});
+  const [dni, setDni] = useState<StagedDni>(restauracion?.dni ?? {});
   const now = useNow();
   const dniListo = isDniReady(dni, now);
+
+  /**
+   * El error del último envío, fijo junto al botón de confirmar. Un toast se va
+   * a los cinco segundos y obliga a acordarse de qué decía mientras se corrige.
+   */
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
+  const [borradorRestaurado, setBorradorRestaurado] = useState(restauracion !== null);
+  const [storageDisponible, setStorageDisponible] = useState(true);
+
+  // Cualquier corrección deja de mostrar el error viejo: era sobre otros datos.
+  const setFormData = useCallback<React.Dispatch<React.SetStateAction<InscriptionFormData>>>(
+    (valor) => {
+      setErrorEnvio(null);
+      setFormDataState(valor);
+    },
+    [],
+  );
+  const setTermsAccepted = useCallback((valor: boolean) => {
+    setErrorEnvio(null);
+    setTermsAcceptedState(valor);
+  }, []);
+
+  const hayCambios = hayDatosCargados({ formData, termsAccepted, dni }, inicial);
+
+  // Borrador: se guarda en cada cambio mientras no se haya inscripto. Un
+  // formulario que volvió a quedar como recién abierto no deja borrador.
+  useEffect(() => {
+    if (step === 4) return;
+    if (!hayCambios) {
+      borrarBorradorIndividual();
+      return;
+    }
+    const guardado = guardarBorradorIndividual({ formData, step, termsAccepted, dni });
+    if (!guardado) setStorageDisponible(false);
+  }, [step, formData, termsAccepted, dni, hayCambios]);
 
   // Las categorías se piden **de la disciplina elegida**, no todas. Antes era
   // `useCategories({ limit: 100 })` filtrando en el cliente, y 100 es el máximo
@@ -241,17 +305,23 @@ export function useInscriptionWizard({
 
   /** Frente y dorso se pueden subir a la vez: el cambio se aplica sobre lo último. */
   const handleDniSideChange = (side: StagedSide, file: StagedFileRef | null) => {
+    setErrorEnvio(null);
     setDni((actual) => withStagedSide(actual, side, file));
   };
 
   const handleSubmitInscription = async () => {
+    setErrorEnvio(null);
     const pendiente = describeSidesNotReady(dni, Date.now());
     if (pendiente) {
-      toast.error(`${pendiente} Subí el DNI (frente y dorso) para poder inscribir.`);
+      const mensaje = `${pendiente} Subí el DNI (frente y dorso) para poder inscribir.`;
+      setErrorEnvio(mensaje);
+      toast.error(mensaje);
       return;
     }
     if (!termsAccepted) {
-      toast.error('Debes aceptar el reglamento y la declaración jurada para continuar');
+      const mensaje = 'Aceptá el reglamento y la declaración jurada para poder inscribir.';
+      setErrorEnvio(mensaje);
+      toast.error(mensaje);
       return;
     }
 
@@ -271,12 +341,22 @@ export function useInscriptionWizard({
         ...stagedTokens(dni),
       });
 
+      // Recién acá se borra: la inscripción ya existe del lado del servidor.
+      borrarBorradorIndividual();
+      setBorradorRestaurado(false);
       // El servidor consumió los archivos: los tokens ya no sirven.
       setDni({});
       setCreatedInscription(response);
       goToStep(4);
     } catch (err) {
       logError(`${logScope}.handleSubmitInscription`, err);
+      // El toast lo pone `useCreateInscription`; esto queda fijo junto al
+      // botón hasta que se corrija algo o se vuelva a intentar. El borrador
+      // NO se toca: lo cargado es justo lo que hay que reintentar.
+      setErrorEnvio(
+        // El recuadro ya dice "No se pudo registrar la inscripción.": acá va qué hacer.
+        getFriendlyError(err, 'Revisá los datos e intentá de nuevo.'),
+      );
     }
   };
 
@@ -313,8 +393,25 @@ export function useInscriptionWizard({
     setTermsAccepted(false);
     setCreatedInscription(null);
     setDni({});
+    setBorradorRestaurado(false);
     setStep(1);
   };
+
+  /** "Descartar el borrador recuperado y empezar de cero." */
+  const descartarBorrador = () => {
+    borrarBorradorIndividual();
+    handleResetForm();
+    toast.success('Se descartó la inscripción guardada');
+  };
+
+  /**
+   * Hay algo cargado que todavía no se envió: lo usa la guardia de salida
+   * (`useUnsavedChangesGuard`). Después de inscribir (paso 4) ya no.
+   */
+  const hayCambiosSinEnviar = step !== 4 && hayCambios;
+  const mensajeSalida = storageDisponible
+    ? 'Todavía no enviaste la inscripción. Si salís ahora, no queda registrada. Lo que cargaste queda guardado como borrador en este navegador.'
+    : 'Todavía no enviaste la inscripción. Si salís ahora, no queda registrada y se pierde lo que cargaste: este navegador no está guardando borradores.';
 
   /** Desde la confirmación se vuelve al paso anterior, que no siempre es el 2. */
   const handleBackFromReview = () => goToStep(preselection ? 1 : 2);
@@ -361,6 +458,16 @@ export function useInscriptionWizard({
     handleCopyCode,
     handlePrint,
     handleResetForm,
+    // Envío
+    errorEnvio,
+    // Borrador
+    borradorRestaurado,
+    /** Caras del DNI del borrador que ya habían vencido al restaurarlo. */
+    dniVencidoAlRestaurar: restauracion?.dniVencido ?? [],
+    descartarBorrador,
+    // Salida
+    hayCambiosSinEnviar,
+    mensajeSalida,
   };
 }
 

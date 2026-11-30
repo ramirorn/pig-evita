@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { InscriptionStepper } from '../../public/inscription/InscriptionStepper';
 import { InscriptionSteps } from '../../public/inscription/InscriptionSteps';
 import { useInscriptionWizard } from '../../public/inscription/useInscriptionWizard';
+import { useReportUnsavedChanges } from '@/hooks/useUnsavedChangesGuard';
 
 const ETIQUETAS = ['Disciplina', 'Participante', 'Confirmación'] as const;
 
@@ -33,6 +34,13 @@ export function IndividualBranch({
     ageSubject: 'La edad del participante',
     logScope: 'DelegateInscriptionPage',
     preselection: { disciplineId, categoryId },
+  });
+
+  // La guardia de salida es la de la página (`useTeamInscriptionWizard`):
+  // react-router admite un solo blocker, así que esta rama sólo informa.
+  useReportUnsavedChanges({
+    when: wizard.hayCambiosSinEnviar,
+    message: wizard.mensajeSalida,
   });
 
   // El asistente numera 1 (persona), 3 (confirmación) y 4 (credencial), porque

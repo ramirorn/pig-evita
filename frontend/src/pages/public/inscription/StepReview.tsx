@@ -2,7 +2,15 @@
 // Step 3: Review and Confirm Sub-component
 // ===========================================
 import { Checkbox } from '@/components/ui/checkbox';
-import { FileCheck2, User, Trophy, CheckCircle2, ArrowLeft, IdCard } from 'lucide-react';
+import {
+  AlertCircle,
+  FileCheck2,
+  User,
+  Trophy,
+  CheckCircle2,
+  ArrowLeft,
+  IdCard,
+} from 'lucide-react';
 import { DniUploadSection } from '@/components/documents/DniUploadSection';
 import type { StagedDni, StagedFileRef, StagedSide } from '@/lib/documents/dniStaging';
 import type { Discipline, Category } from '@/types';
@@ -27,6 +35,8 @@ interface StepReviewProps {
   onSubmit: () => void;
   /** A dónde vuelve el botón de atrás: al paso 2 o, sin él, al paso 1. */
   backLabel?: string;
+  /** Por qué falló el último envío; queda fijo hasta corregir o reintentar. */
+  errorEnvio?: string | null;
 }
 
 export function StepReview({
@@ -43,6 +53,7 @@ export function StepReview({
   onBack,
   onSubmit,
   backLabel = 'Volver a Disciplina',
+  errorEnvio = null,
 }: StepReviewProps) {
   return (
     <div className="card p-6 md:p-8 space-y-6 shadow-md">
@@ -132,6 +143,29 @@ export function StepReview({
           label="Declaro bajo juramento que los datos ingresados son verídicos y corresponden al participante. Acepto el reglamento general y normativas de los Juegos Evita Formoseños 2026."
         />
       </div>
+
+      {/*
+        El error del envío va fijo, pegado al botón: un toast se va solo y el
+        delegado tiene que acordarse de qué decía mientras corrige.
+      */}
+      {errorEnvio && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-destructive-50 border border-destructive/30 flex items-start gap-3 text-sm text-destructive-700"
+        >
+          <AlertCircle className="w-5 h-5 text-destructive-500 flex-shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <p className="font-bold">No se pudo registrar la inscripción.</p>
+            <p className="text-xs mt-1">{errorEnvio}</p>
+            <p className="text-xs mt-1 font-medium">
+              {/* Sin respuesta del servidor, el mensaje ya lo dice: no repetirlo. */}
+              {/sigue acá/.test(errorEnvio)
+                ? 'Cuando vuelvas a intentar, no hace falta cargar nada de nuevo.'
+                : 'Lo que cargaste sigue acá. Corregí lo que haga falta y volvé a confirmar.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="pt-4 flex items-center justify-between border-t border-primary-100">
         <button

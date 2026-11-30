@@ -23,6 +23,10 @@ import {
   cerrarSesionBorradorPlantel,
   fijarDuenioBorradorPlantel,
 } from '@/pages/admin/inscription/rosterDraft';
+import {
+  cerrarSesionBorradorIndividual,
+  fijarDuenioBorradorIndividual,
+} from '@/pages/public/inscription/individualDraft';
 import { type AuthUserProfile, type UserRole } from '@/types';
 
 // ============ TYPES ============
@@ -78,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         marcarSesion();
         // Antes de `setUser`: el wizard de planteles lee su borrador al montar.
         fijarDuenioBorradorPlantel(profile.id);
+        fijarDuenioBorradorIndividual(profile.id);
         if (!cancelled) setUser(profile);
       } catch (error) {
         const tuvoSesion = huboSesionPrevia();
@@ -145,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // usuario en este navegador, el del anterior se borra acá, antes de que
     // el wizard pueda leerlo.
     fijarDuenioBorradorPlantel(response.user.id);
+    fijarDuenioBorradorIndividual(response.user.id);
     clearSessionEnd();
     marcarSesion();
     setUser(response.user);
@@ -165,6 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // VULN-18: cerrar sesión borra el plantel a medio cargar (DNI, fecha de
       // nacimiento y domicilio de menores) en una PC que puede ser compartida.
       cerrarSesionBorradorPlantel();
+      cerrarSesionBorradorIndividual();
       setUser(null);
     }
   }, []);

@@ -14,6 +14,7 @@ import {
 import { useActiveSurvey, useSubmitSurveyResponse } from '@/hooks/useSurvey';
 import { useAllDisciplines } from '@/hooks/useDisciplines';
 import { useAllCategories } from '@/hooks/useCategories';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { surveySubmissionSchema, type SurveySubmissionValues } from '@/schemas';
 import { getFriendlyError, getHttpStatus } from '@/lib/utils';
 import { logError } from '@/lib/logger';
@@ -169,6 +170,18 @@ export function useSurveyWizard({ etapa: etapaSugerida }: SurveyWizardOptions = 
 
     guardarBorrador(campania.id, contexto, respuestas);
   }, [campania, contexto, respuestas, resultado]);
+
+  // Aviso al salir con respuestas empezadas y sin mandar. Una vez enviada o
+  // encolada (paso 3, `resultado` distinto de `pendiente`) ya no hay nada que
+  // perder y se deja salir sin preguntar.
+  useUnsavedChangesGuard({
+    when:
+      step < 3 &&
+      resultado === 'pendiente' &&
+      (Object.keys(respuestas).length > 0 || Boolean(contexto.disciplineId)),
+    message:
+      'Todavía no mandaste tus respuestas. Si salís ahora, no se envían. Lo que contestaste queda guardado en este teléfono para que sigas después.',
+  });
 
   // ===========================================
   // Edición

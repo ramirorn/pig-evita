@@ -8,6 +8,7 @@ import { useAllDisciplines } from '@/hooks/useDisciplines';
 import { useAllCategories } from '@/hooks/useCategories';
 import { useCreateTeamInscription } from '@/hooks/useInscriptions';
 import { useNow } from '@/hooks/useNow';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import {
   countWithoutDni,
   describeMembersWithoutDni,
@@ -37,6 +38,7 @@ import {
   guardarBorradorPlantel,
   leerBorradorPlantel,
 } from './rosterDraft';
+import { leerBorradorIndividual } from '../../public/inscription/individualDraft';
 
 /** 1: Disciplina y categoría, 2: Plantel, 3: Confirmación, 4: Credenciales. */
 export type TeamWizardStep = 1 | 2 | 3 | 4;
@@ -131,6 +133,8 @@ export function useTeamInscriptionWizard() {
   // vuelve directo al paso 2 con todo puesto: la selección de disciplina y
   // categoría también estaba guardada, así que no hay que rehacerla.
   const yaRestauro = useRef(false);
+  /** Si volvió un plantel, no se busca la inscripción individual. */
+  const restauroPlantel = useRef(false);
   useEffect(() => {
     if (yaRestauro.current) return;
     yaRestauro.current = true;
@@ -148,7 +152,34 @@ export function useTeamInscriptionWizard() {
     setIntegrantes(borrador.members);
     setPaso(2);
     setBorradorRestaurado(true);
+    restauroPlantel.current = true;
   }, []);
+
+  // ===========================================
+  // Borrador de la inscripción individual: volver a su disciplina
+  // ===========================================
+  //
+  // La rama individual guarda su propio borrador (`individualDraft.ts`), pero
+  // sólo se monta con la disciplina elegida. Si quedó una persona a medio
+  // cargar, se vuelve a elegir su disciplina y categoría para que la rama se
+  // monte y recupere el resto. Espera a las disciplinas para saber que es
+  // INDIVIDUAL (si no, por un instante se vería la pantalla del plantel), y no
+  // pisa un plantel restaurado.
+  const yaBuscoIndividual = useRef(false);
+  useEffect(() => {
+    if (yaBuscoIndividual.current || !disciplines) return;
+    yaBuscoIndividual.current = true;
+    if (restauroPlantel.current) return;
+
+    const borrador = leerBorradorIndividual();
+    if (!borrador?.formData.categoryId) return;
+    const disciplina = disciplines.find((d) => d.id === borrador.formData.disciplineId);
+    if (disciplina?.type !== DisciplineType.INDIVIDUAL) return;
+
+    setDisciplineId(borrador.formData.disciplineId);
+    setCategoryId(borrador.formData.categoryId);
+    setPaso(2);
+  }, [disciplines]);
 
   // ===========================================
   // Borrador: guardar en cada cambio
@@ -436,6 +467,20 @@ export function useTeamInscriptionWizard() {
     limpiarTodo();
     toast.success('Se descartó el plantel guardado');
   }, [limpiarTodo]);
+
+  // ===========================================
+  // Aviso al salir con el plantel sin enviar
+  // ===========================================
+  //
+  // Es la única guardia de la página (react-router admite un solo blocker): la
+  // rama individual informa sus cambios con `useReportUnsavedChanges` y esta
+  // avisa por ella. En el paso 4 el plantel ya está inscripto: no se pregunta.
+  useUnsavedChangesGuard({
+    when: paso < 4 && integrantes.length > 0,
+    message: storageDisponible
+      ? 'Todavía no enviaste el plantel. Si salís ahora, no queda inscripto. Lo que cargaste queda guardado como borrador en este navegador.'
+      : 'Todavía no enviaste el plantel. Si salís ahora, no queda inscripto y se pierde lo que cargaste: este navegador no está guardando borradores.',
+  });
 
   return {
     paso,
