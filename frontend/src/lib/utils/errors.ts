@@ -217,17 +217,55 @@ const STATUS_COPY: Readonly<Record<number, string>> = {
 };
 
 const SERVER_COPY = 'Tuvimos un problema de nuestro lado. Intentá de nuevo en unos minutos.';
-const NETWORK_COPY = 'No pudimos conectarnos con el servidor. Revisá tu conexión a internet e intentá de nuevo.';
-const TIMEOUT_COPY = 'La conexión tardó demasiado en responder. Revisá tu internet e intentá de nuevo.';
+/**
+ * Sin respuesta, el formulario sigue en pantalla con lo que la persona cargó:
+ * decirlo evita que lo vuelva a escribir o que cierre la pestaña creyendo que
+ * se perdió.
+ */
+const OFFLINE_COPY = 'No hay conexión a internet. Revisala y volvé a intentar; lo que cargaste sigue acá.';
+const NETWORK_COPY =
+  'No pudimos conectarnos con el servidor. Revisá tu conexión e intentá de nuevo; lo que cargaste sigue acá.';
+const TIMEOUT_COPY =
+  'La conexión tardó demasiado en responder. Intentá de nuevo en un momento; lo que cargaste sigue acá.';
+
+/** Qué hacer, cuando el texto de quien llama sólo dice qué falló. */
+const NEXT_STEP = 'Revisá los datos e intentá de nuevo. Si vuelve a pasar, avisale a la organización.';
+
+/**
+ * Verbos que ya le dicen a la persona qué hacer ("Probá de nuevo…"). El final
+ * no usa `\b`: en JS es ASCII y no corta después de una vocal con tilde.
+ */
+const ACTION_WORDS =
+  /(?<![\wáéíóúñ])(?:intent[aá]|revis[aá]|volv[eé]|esper[aá]|recarg[aá]|avis[aá]|prob[aá]|eleg[ií]|complet[aá]|correg[ií]|actualiz[aá]|sub[ií]|inici[aá])(?![\wáéíóúñ])/i;
+
+/**
+ * Completa el texto de respaldo de quien llama: "Error al actualizar el
+ * equipo" pasa a "No se pudo actualizar el equipo. Revisá los datos…". Así el
+ * mensaje dice qué pasó y qué hacer, como el del uploader de documentos.
+ */
+function withNextStep(fallback: string): string {
+  const base = fallback.trim().replace(/^Error al /, 'No se pudo ');
+  if (!base || ACTION_WORDS.test(base)) return base || NEXT_STEP;
+  const sentence = /[.!?]$/.test(base) ? base : `${base}.`;
+  return `${sentence} ${NEXT_STEP}`;
+}
+
+/** ¿El navegador sabe que no tiene red? (`navigator.onLine === false`). */
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
 
 /** Error de Axios sin respuesta: distingue timeout, cancelación y falta de red. */
 function noResponseCopy(error: unknown, fallback: string): string {
-  if (typeof error !== 'object' || error === null) return fallback;
+  if (typeof error !== 'object' || error === null) return withNextStep(fallback);
   const { code, request } = error as { code?: unknown; request?: unknown };
+  // Cancelado por la propia app (se desmontó la pantalla): no es un error de
+  // la persona, así que se respeta el texto de quien llama.
   if (code === 'ERR_CANCELED') return fallback;
+  if (isOffline()) return OFFLINE_COPY;
   if (code === 'ECONNABORTED' || code === 'ETIMEDOUT') return TIMEOUT_COPY;
   if (code === 'ERR_NETWORK' || request !== undefined) return NETWORK_COPY;
-  return fallback;
+  return withNextStep(fallback);
 }
 
 /**
@@ -248,7 +286,8 @@ function noResponseCopy(error: unknown, fallback: string): string {
  *   quien llama para un 400/422.
  *
  * @param error    El error tal cual llega al `onError` / `catch`.
- * @param fallback Texto propio de la acción ("No se pudo crear el evento").
+ * @param fallback Texto propio de la acción ("No se pudo crear el evento"). Si
+ *                 no dice qué hacer, se le agrega el paso siguiente.
  */
 export function getFriendlyError(error: unknown, fallback: string): string {
   const status = getHttpStatus(error);
@@ -258,15 +297,15 @@ export function getFriendlyError(error: unknown, fallback: string): string {
   if (status >= 500) return SERVER_COPY;
 
   const statusCopy = STATUS_COPY[status];
-  if (!SAFE_ERROR_STATUSES.has(status)) return statusCopy ?? fallback;
+  if (!SAFE_ERROR_STATUSES.has(status)) return statusCopy ?? withNextStep(fallback);
 
   // Se descarta cada mensaje inseguro o en inglés por separado: un lote con
   // una sola frase técnica no tira abajo las que sí están bien escritas.
   const items = (extractRawMessage(error) ?? []).filter(
     (item) => !looksLikeLeak(item) && !looksEnglish(item),
   );
-  if (items.length === 0) return statusCopy ?? fallback;
+  if (items.length === 0) return statusCopy ?? withNextStep(fallback);
 
   const text = joinMessages(items);
-  return text.trim() ? text : (statusCopy ?? fallback);
+  return text.trim() ? text : (statusCopy ?? withNextStep(fallback));
 }
