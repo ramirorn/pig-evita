@@ -9,6 +9,7 @@ import {
   SESSION_END_MESSAGES,
   clearSessionEnd,
   peekSessionEnd,
+  peekSessionReturnPath,
 } from '@/store/sessionEndReason';
 import { destinoPostLogin } from '@/lib/adminRoutes';
 import { ADMIN_AREA_ROLES } from '@/lib/roles';
@@ -29,6 +30,8 @@ export function LoginPage() {
   // Por qué se cerró la sesión (si no fue a pedido del usuario). Se lee una vez
   // y se borra: recargar el login no repite el aviso.
   const [motivoFinSesion] = useState(peekSessionEnd);
+  // Y dónde estaba: después de entrar se lo devuelve a esa pantalla.
+  const [rutaAntesDelCierre] = useState(peekSessionReturnPath);
   useEffect(() => {
     clearSessionEnd();
   }, []);
@@ -45,7 +48,10 @@ export function LoginPage() {
     );
   }
 
-  const intentada = (location.state as { from?: { pathname: string } })?.from?.pathname;
+  const intentada =
+    (location.state as { from?: { pathname: string } })?.from?.pathname ??
+    rutaAntesDelCierre ??
+    undefined;
 
   // Con sesión abierta, cada rol va a la primera pantalla que puede ver: mandar
   // a todos al dashboard dejaba a un ARBITRO —que no lo puede ver— en un

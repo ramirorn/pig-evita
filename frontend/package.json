@@ -22,6 +22,7 @@
     "check:audit": "node scripts/check-audit.mjs",
     "check:format": "node scripts/check-format.mjs",
     "check:errors": "node scripts/check-errors.mjs",
+    "check:session": "node scripts/check-session.mjs",
     "check:all": "node scripts/run-checks.mjs",
     "geo:build": "node scripts/geo/build-geo.mjs",
     "preview": "vite preview"
