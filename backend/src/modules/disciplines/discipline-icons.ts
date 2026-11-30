@@ -49,7 +49,9 @@ export const DISCIPLINE_ICON_KEYS = [
 
 export type DisciplineIconKey = (typeof DISCIPLINE_ICON_KEYS)[number];
 
-export function isDisciplineIconKey(value: unknown): value is DisciplineIconKey {
+export function isDisciplineIconKey(
+  value: unknown,
+): value is DisciplineIconKey {
   return (
     typeof value === 'string' &&
     (DISCIPLINE_ICON_KEYS as readonly string[]).includes(value)

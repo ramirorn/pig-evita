@@ -40,6 +40,8 @@ describe('Disciplina — icono elegido', () => {
   });
 
   it('las claves son únicas', () => {
-    expect(new Set(DISCIPLINE_ICON_KEYS).size).toBe(DISCIPLINE_ICON_KEYS.length);
+    expect(new Set(DISCIPLINE_ICON_KEYS).size).toBe(
+      DISCIPLINE_ICON_KEYS.length,
+    );
   });
 });

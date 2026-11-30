@@ -72,7 +72,12 @@ type Fila = {
   imageKey: string | null;
 };
 
-type SedePublica = { id: string; name: string; locality: string; imageUrl: string | null };
+type SedePublica = {
+  id: string;
+  name: string;
+  locality: string;
+  imageUrl: string | null;
+};
 
 describe('Flujo de sedes (e2e)', () => {
   let app: INestApplication<App>;
@@ -125,7 +130,10 @@ describe('Flujo de sedes (e2e)', () => {
     const prisma = {
       venue: {
         findUnique: jest.fn(
-          (args: { where: { id: string }; select?: Record<string, boolean> }) => {
+          (args: {
+            where: { id: string };
+            select?: Record<string, boolean>;
+          }) => {
             const f = sedes.get(args.where.id);
             if (!f) return Promise.resolve(null);
             if (args.select) {
