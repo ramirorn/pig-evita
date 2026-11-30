@@ -36,6 +36,8 @@ Si no hay `.env` pero quedó la base de un arranque anterior, `setup` se detiene
 
 Cada arranque del backend alinea la contraseña del admin con `SEED_ADMIN_PASSWORD`, así que reconstruir (`docker compose up -d --build`) nunca deja afuera al admin. Para usar una contraseña de equipo, editá `SEED_ADMIN_PASSWORD` en el `.env` de la raíz (12 caracteres o más y sin palabras de plantilla como `password`, `secret`, `admin123`, `123456`, `example` o `change-me`: la lista completa está en `backend/src/common/security/forbidden-secrets.ts`; si no, el backend no arranca) y corré `docker compose up -d` en la raíz. El `.env` no está dentro del contenedor a propósito (`.dockerignore` lo excluye): Docker Compose lo lee en la raíz y pasa cada valor como variable de entorno.
 
+**Un usuario por persona.** El sistema mantiene **una sola sesión por usuario**: si dos personas entran con la misma cuenta, el segundo inicio de sesión cierra el primero ("Cerramos tu sesión por seguridad porque se usó desde otro lugar"), y queda registrado como reuso de sesión en la auditoría. No compartan la cuenta del admin para trabajar al mismo tiempo. El admin crea un usuario para cada persona en **Panel → Usuarios** (`/admin/usuarios`) con el rol que corresponda y una contraseña de 12 caracteres o más; cada uno entra con el suyo. La cuenta del admin queda para administrar. Cada stack local tiene su propia base, así que los usuarios se crean en la máquina donde se van a usar (por ejemplo, la de la demo).
+
 **Recargar los datos de prueba** (desde `backend/`):
 
 | Comando | Qué hace |
