@@ -2,7 +2,9 @@
 // Step 3: Review and Confirm Sub-component
 // ===========================================
 import { Checkbox } from '@/components/ui/checkbox';
-import { FileCheck2, User, Trophy, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { FileCheck2, User, Trophy, CheckCircle2, ArrowLeft, IdCard } from 'lucide-react';
+import { DniUploadSection } from '@/components/documents/DniUploadSection';
+import type { StagedDni, StagedFileRef, StagedSide } from '@/lib/documents/dniStaging';
 import type { Discipline, Category } from '@/types';
 import type { InscriptionFormData } from './StepPersonalData';
 import { formatCategoryRange } from '@/lib/categoryRange';
@@ -16,6 +18,10 @@ interface StepReviewProps {
   selectedCategory?: Category;
   termsAccepted: boolean;
   setTermsAccepted: (v: boolean) => void;
+  /** DNI (frente y dorso) subido antes de enviar: obligatorio. */
+  dni: StagedDni;
+  onDniSideChange: (side: StagedSide, file: StagedFileRef | null) => void;
+  dniListo: boolean;
   isSubmitting: boolean;
   onBack: () => void;
   onSubmit: () => void;
@@ -30,6 +36,9 @@ export function StepReview({
   selectedCategory,
   termsAccepted,
   setTermsAccepted,
+  dni,
+  onDniSideChange,
+  dniListo,
   isSubmitting,
   onBack,
   onSubmit,
@@ -39,7 +48,7 @@ export function StepReview({
     <div className="card p-6 md:p-8 space-y-6 shadow-md">
       <div className="flex items-center gap-2.5 pb-4 border-b border-primary-100 text-primary-800 font-bold text-lg">
         <FileCheck2 className="w-5 h-5 text-accent-600" />
-        <span>Paso 3: Verificación y Confirmación Oficial</span>
+        <span>Paso 3: Documentación y Confirmación Oficial</span>
       </div>
 
       {/* Summary Cards */}
@@ -84,6 +93,36 @@ export function StepReview({
         </div>
       </div>
 
+      {/* DNI: lo único obligatorio. Se sube ahora y se adjunta al confirmar. */}
+      <section
+        aria-labelledby="dni-obligatorio-titulo"
+        className="p-5 rounded-2xl bg-white border border-primary-200 space-y-3"
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-primary-50 flex items-center justify-center">
+            <IdCard className="w-5 h-5 text-primary-600" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <h2
+              id="dni-obligatorio-titulo"
+              className="text-base font-extrabold text-primary-900 leading-tight"
+            >
+              DNI del participante (obligatorio)
+            </h2>
+            <p className="text-xs text-primary-600 mt-0.5">
+              Subí una foto o PDF del frente y del dorso. Es lo único que se pide para inscribir: la
+              ficha médica es opcional y la podés cargar después de confirmar.
+            </p>
+          </div>
+        </div>
+        <DniUploadSection
+          value={dni}
+          onSideChange={onDniSideChange}
+          contextLabel={`de ${formData.lastName}, ${formData.firstName}`}
+          headingLevel={3}
+        />
+      </section>
+
       {/* Terms and conditions */}
       <div className="p-4 rounded-xl bg-primary-50/70 border border-primary-100 space-y-3">
         <Checkbox
@@ -107,7 +146,7 @@ export function StepReview({
         <button
           type="button"
           onClick={onSubmit}
-          disabled={!termsAccepted || isSubmitting}
+          disabled={!termsAccepted || !dniListo || isSubmitting}
           className="pointer-coarse:min-h-11 inline-flex items-center gap-2 px-8 py-3.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-secondary-500 to-secondary-600 hover:from-secondary-600 hover:to-secondary-700 active:from-secondary-700 active:to-secondary-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg transition-[background-color,box-shadow,transform] duration-120 active:scale-[0.98]"
         >
           {isSubmitting ? (

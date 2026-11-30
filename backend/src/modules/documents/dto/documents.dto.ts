@@ -65,3 +65,23 @@ export class ReviewDocumentDto {
   @IsString()
   notes?: string;
 }
+
+export class StageDocumentDto {
+  @ApiProperty({
+    description: 'Cara del DNI que se sube',
+    enum: [DocumentType.DNI_FRENTE, DocumentType.DNI_DORSO],
+  })
+  @IsIn([DocumentType.DNI_FRENTE, DocumentType.DNI_DORSO], {
+    message: 'Por acá sólo se puede subir el DNI (DNI_FRENTE o DNI_DORSO)',
+  })
+  documentType: 'DNI_FRENTE' | 'DNI_DORSO';
+
+  /** Ver el comentario de `UploadDocumentDto.file`. */
+  @ApiProperty({
+    description: 'Archivo binario',
+    type: 'string',
+    format: 'binary',
+  })
+  @Allow()
+  file?: Express.Multer.File;
+}

@@ -18,6 +18,7 @@
 import { Sex, DisciplineType, type Category, type Discipline } from '@/types';
 import { teamMemberSchema, type TeamMemberValues } from '@/schemas';
 import type { CreateTeamInscriptionPayload } from '@/api/inscriptions.api';
+import { stagedTokens, type StagedDni } from '@/lib/documents/dniStaging';
 import {
   calcularEdad,
   evaluarRango,
@@ -82,6 +83,12 @@ export function plantelSinConfigurar(discipline: DisciplinaConPlantel | undefine
  */
 export interface RosterMember extends TeamMemberValues {
   id: string;
+  /**
+   * DNI (frente y dorso) subido por staging, con sus tokens. Es obligatorio para
+   * enviar, pero NO es parte del formulario de la ficha: se carga en la fila
+   * del integrante y sobrevive a editar los datos (ver `conservarDni`).
+   */
+  dniFiles?: StagedDni;
 }
 
 export function nuevoIdIntegrante(): string {
@@ -194,7 +201,10 @@ export function validarIntegrante({
 
   const rango = evaluarRango(categoria, datos.birthDate, hoy);
   if (rango.ok === null) {
-    return { ok: false, mensaje: 'Revisá la fecha de nacimiento: no se puede calcular la edad.' };
+    return {
+      ok: false,
+      mensaje: 'Revisá la fecha de nacimiento: no se puede calcular la edad.',
+    };
   }
   if (!rango.ok) {
     return {
@@ -248,10 +258,21 @@ export function aplicarIntegrante(
   );
 }
 
-export function quitarIntegrante(
-  integrantes: readonly RosterMember[],
-  id: string,
-): RosterMember[] {
+/**
+ * Edita un integrante conservando su DNI subido, salvo que haya cambiado el
+ * **número**: esas fotos eran de otra persona y no se arrastran. Un alta nueva
+ * (sin `anterior`) no tiene nada que conservar.
+ */
+export function conservarDni(
+  nuevo: RosterMember,
+  anterior: RosterMember | undefined,
+): RosterMember {
+  if (!anterior?.dniFiles) return nuevo;
+  if (anterior.dni.trim() !== nuevo.dni.trim()) return { ...nuevo, dniFiles: undefined };
+  return { ...nuevo, dniFiles: anterior.dniFiles };
+}
+
+export function quitarIntegrante(integrantes: readonly RosterMember[], id: string): RosterMember[] {
   return integrantes.filter((integrante) => integrante.id !== id);
 }
 
@@ -298,6 +319,7 @@ export function aPayloadPlantel(
       position: integrante.position?.trim() || undefined,
       shirtNumber: typeof integrante.shirtNumber === 'number' ? integrante.shirtNumber : undefined,
       isCaptain: integrante.isCaptain,
+      ...stagedTokens(integrante.dniFiles),
     })),
   };
 }

@@ -40,6 +40,7 @@ import { InscriptionQrService } from '../src/modules/inscriptions/inscription-qr
 import { TeamInscriptionsService } from '../src/modules/inscriptions/team-inscriptions.service';
 import { DocumentsController } from '../src/modules/documents/documents.controller';
 import { DocumentsService } from '../src/modules/documents/documents.service';
+import { DniStagingService } from '../src/modules/documents/dni-staging.service';
 import { ReportsController } from '../src/modules/reports/reports.controller';
 import { ReportsService } from '../src/modules/reports/reports.service';
 import { UsersController } from '../src/modules/users/users.controller';
@@ -307,6 +308,7 @@ describe('Permisos por acción (R22)', () => {
           { provide: InscriptionQrService, useValue: servicioMudo },
           { provide: TeamInscriptionsService, useValue: servicioMudo },
           { provide: DocumentsService, useValue: servicioMudo },
+          { provide: DniStagingService, useValue: servicioMudo },
           { provide: UsersService, useValue: servicioMudo },
           { provide: ZonesService, useValue: servicioMudo },
           { provide: AuditService, useValue: servicioMudo },

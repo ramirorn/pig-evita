@@ -3,6 +3,8 @@
 // ===========================================
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { API_BASE_URL } from '@/lib/apiBase';
+import { huboSesionPrevia } from '@/lib/sessionHint';
+import { recordSessionEnd, type SessionEndReason } from '@/store/sessionEndReason';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -87,47 +89,103 @@ apiClient.interceptors.request.use(
  */
 let refreshPromise: Promise<string> | null = null;
 
+/** Un 200 sin access token: respuesta inservible, termina en logout limpio (R24). */
+class RespuestaDeRefreshInvalida extends Error {}
+
+/**
+ * Por qué falló un refresh:
+ * - `expired` / `revoked`: el servidor dijo que la sesión ya no existe (401/403).
+ *   `revoked` cuando el motivo es de seguridad (token reusado desde otro lado).
+ * - `transient`: no sabemos si la sesión sigue viva (sin red, timeout, 5xx,
+ *   429 del rate limit). **No** es un logout: el token de refresh puede estar
+ *   perfectamente vigente y cerrar la sesión acá era el bug de "me desloguea
+ *   solo al recargar".
+ */
+export type RefreshFailure = SessionEndReason | 'transient';
+
+export function classifyRefreshError(error: unknown): RefreshFailure {
+  if (error instanceof RespuestaDeRefreshInvalida) return 'expired';
+  if (!axios.isAxiosError(error)) return 'transient';
+
+  const status = error.response?.status;
+  if (status !== 401 && status !== 403) return 'transient';
+
+  const mensaje = (error.response?.data as { message?: unknown } | undefined)?.message;
+  return typeof mensaje === 'string' && /seguridad/i.test(mensaje) ? 'revoked' : 'expired';
+}
+
+/** Pausa antes del único reintento por fallo transitorio. */
+const REINTENTO_REFRESH_MS = 600;
+
+const esperar = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Serializa el refresh entre pestañas con Web Locks (cuando el navegador los
+ * tiene). La cookie es compartida: dos pestañas que refrescan a la vez rotaban
+ * el mismo token. Dentro del lock, la segunda ya manda la cookie nueva que dejó
+ * la primera. Sin la API, se sigue sin lock (el backend tolera la repetición).
+ */
+function conLockEntrePestanas<T>(tarea: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks?.request) return tarea();
+  return locks.request('evita-auth-refresh', tarea) as Promise<T>;
+}
+
+async function pedirRefresh(): Promise<string> {
+  const response = await axios.post<{ accessToken: string }>(
+    `${API_BASE_URL}/auth/refresh`,
+    null,
+    { withCredentials: true }, // manda la cookie httpOnly
+  );
+
+  // La respuesta viene envuelta por el interceptor del backend
+  // (`{ success, data }`) sólo si pasa por `apiClient`; acá usamos `axios`
+  // pelado a propósito, para no reentrar en este mismo interceptor.
+  const data = response.data as Partial<{ accessToken: string }> & {
+    data?: Partial<{ accessToken: string }>;
+  };
+  const token = data.data?.accessToken ?? data.accessToken;
+
+  // Un 200 sin el campo dejaba la promesa resuelta "con éxito" y el reintento
+  // salía con `Bearer undefined`: sesión zombie sin logout (hallazgo R24).
+  if (typeof token !== 'string' || token === '') {
+    throw new RespuestaDeRefreshInvalida(
+      'La respuesta de /auth/refresh no trajo un access token válido',
+    );
+  }
+
+  setAccessToken(token);
+  return token;
+}
+
+async function refrescarConReintento(): Promise<string> {
+  try {
+    return await pedirRefresh();
+  } catch (error) {
+    // Sin red / timeout / 5xx: un reintento corto. Es seguro porque el backend
+    // devuelve el mismo sucesor si el primer intento sí rotó el token pero la
+    // respuesta se perdió. El 429 no se reintenta: insistir empeora el límite.
+    const sinRespuestaUtil =
+      axios.isAxiosError(error) &&
+      (error.response === undefined || error.response.status >= 500);
+    if (!sinRespuestaUtil) throw error;
+    await esperar(REINTENTO_REFRESH_MS);
+    return pedirRefresh();
+  }
+}
+
 /**
  * Único camino del frontend hacia `POST /auth/refresh` (hallazgo R19).
  *
  * Se exporta para que `auth.api.ts` la use en lugar de disparar su propia
  * request: el backend **rota** el refresh token, así que dos caminos
  * independientes al endpoint son exactamente la condición que este
- * single-flight vino a cerrar. Si el arranque de la app (`restoreSession()`) y
- * un 401 concurrente pedían cada uno por su lado, el segundo llegaba con un
- * token ya consumido y el backend cerraba la sesión.
+ * single-flight vino a cerrar.
  */
 export function refreshAccessToken(): Promise<string> {
-  refreshPromise ??= axios
-    .post<{ accessToken: string }>(`${API_BASE_URL}/auth/refresh`, null, {
-      withCredentials: true, // manda la cookie httpOnly
-    })
-    .then((response) => {
-      // La respuesta viene envuelta por el interceptor del backend
-      // (`{ success, data }`) sólo si pasa por `apiClient`; acá usamos `axios`
-      // pelado a propósito, para no reentrar en este mismo interceptor.
-      const data = response.data as Partial<{ accessToken: string }> & {
-        data?: Partial<{ accessToken: string }>;
-      };
-      const token = data.data?.accessToken ?? data.accessToken;
-
-      // El tipo dice `string`, pero es la palabra del backend: si la respuesta
-      // no trae el campo en ninguna de las dos formas, guardar `undefined`
-      // dejaba la promesa resuelta "con éxito" y el reintento salía con
-      // `Bearer undefined` (hallazgo R24). Ese 401 ya no dispara el refresh
-      // porque `_retry` está en `true`, así que el usuario quedaba con una
-      // sesión zombie: sin token y sin logout. Un 200 sin token es una
-      // respuesta inservible; se trata como fallo y termina en logout limpio.
-      if (typeof token !== 'string' || token === '') {
-        throw new Error('La respuesta de /auth/refresh no trajo un access token válido');
-      }
-
-      setAccessToken(token);
-      return token;
-    })
-    .finally(() => {
-      refreshPromise = null;
-    });
+  refreshPromise ??= conLockEntrePestanas(refrescarConReintento).finally(() => {
+    refreshPromise = null;
+  });
 
   return refreshPromise;
 }
@@ -160,8 +218,11 @@ export function onSessionExpired(listener: SessionExpiredListener): () => void {
 }
 
 /** Sesión no recuperable: se limpia el token y se saca al usuario del admin. */
-function handleSessionExpired(): void {
+function handleSessionExpired(reason: SessionEndReason): void {
   clearAccessToken();
+  // Antes de avisar y redirigir: el login lee el motivo al montar.
+  // Sólo si este navegador tuvo sesión: a un anónimo no se le avisa que "venció".
+  if (huboSesionPrevia()) recordSessionEnd(reason);
 
   // Avisar siempre, también antes del redirect: si la navegación se demora o
   // no ocurre, el estado de React igual queda consistente con el token vacío.
@@ -216,7 +277,12 @@ apiClient.interceptors.response.use(
         }
         return apiClient(originalRequest);
       } catch (refreshError) {
-        handleSessionExpired();
+        const falla = classifyRefreshError(refreshError);
+        // Sin red / 429 / 5xx no sabemos si la sesión sigue viva: no se la
+        // cierra. La request original falla con su 401 y la próxima intenta
+        // renovar de nuevo.
+        if (falla === 'transient') return Promise.reject(error);
+        handleSessionExpired(falla);
         return Promise.reject(refreshError);
       }
     }

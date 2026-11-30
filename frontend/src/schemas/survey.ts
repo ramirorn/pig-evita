@@ -3,7 +3,7 @@
 // ===========================================
 import { z } from 'zod';
 import { Sex, DisciplineType, CompetitionStage, SurveyAudience, SurveyQuestionKind, SurveyWindow } from '@/types';
-import { MAX_TEXTO_LARGO, textoObligatorio, nullishAVacio, textoOpcional, fechaOpcional } from './_helpers';
+import { MAX_TEXTO_LARGO, textoObligatorio, entradaTextoOpcional, textoOpcional, fechaOpcional } from './_helpers';
 
 // ==========================================
 // Survey Schemas (S20)
@@ -251,9 +251,8 @@ export type SurveyQuestionWithOptionsFormValues = z.infer<
  */
 export const surveyOptionSchema = z.object({
   texto: textoObligatorio(1, MAX_TEXTO_OPCION, 'La opción no puede quedar vacía', 'La opción'),
-  valor: z
-    .preprocess(
-      nullishAVacio,
+  valor: entradaTextoOpcional
+    .pipe(
       z
         .string()
         .trim()

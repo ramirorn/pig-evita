@@ -27,6 +27,7 @@ import {
 } from '../../common/prisma-selects';
 import { Alcance, ScopeService } from '../../common/scope';
 import { InscriptionQrService } from './inscription-qr.service';
+import { DniStagingService } from '../documents/dni-staging.service';
 import { individualEligibilityError } from './inscription-eligibility';
 
 @Injectable()
@@ -37,6 +38,7 @@ export class InscriptionsService {
     private readonly prisma: PrismaService,
     private readonly scope: ScopeService,
     private readonly qr: InscriptionQrService,
+    private readonly dniStaging: DniStagingService,
   ) {}
 
   /**
@@ -78,54 +80,79 @@ export class InscriptionsService {
     );
     if (ineligible) throw new BadRequestException(ineligible);
 
+    // El DNI (frente y dorso) es obligatorio y se subió antes a staging. Se
+    // verifica ahora, antes de tocar la base, y se copia a su clave definitiva;
+    // las filas `Document` entran en la misma transacción que la inscripción.
+    const staged = await this.dniStaging.verifyClaims(
+      [{ ...createDto }],
+      createdById,
+    );
+    const promoted = await this.dniStaging.promote(staged);
+
     const qrCode = this.qr.generateCode();
 
     // R13 — equipo, participante e inscripción en una sola transacción: antes,
     // si fallaba la inscripción quedaba un participante huérfano, y dos altas
     // simultáneas del mismo DNI pasaban las dos el chequeo de duplicado. Lo que
     // no toca la base (validaciones, QR, imagen) queda afuera.
-    const inscription = await this.prisma.$transaction(async (tx) => {
-      if (teamId) await this.assertTeamInScope(tx, teamId, categoryId, alcance);
+    let inscription;
+    try {
+      inscription = await this.prisma.$transaction(async (tx) => {
+        if (teamId)
+          await this.assertTeamInScope(tx, teamId, categoryId, alcance);
 
-      const participant = await this.findOrCreateParticipant(
-        tx,
-        createDto,
-        birthDate,
-        createdById,
-        alcance,
-      );
+        const participant = await this.findOrCreateParticipant(
+          tx,
+          createDto,
+          birthDate,
+          createdById,
+          alcance,
+        );
 
-      const existing = await tx.inscription.findUnique({
-        where: {
-          participantId_categoryId: {
+        const existing = await tx.inscription.findUnique({
+          where: {
+            participantId_categoryId: {
+              participantId: participant.id,
+              categoryId,
+            },
+          },
+        });
+        if (existing) {
+          throw new ConflictException(
+            'El participante ya está inscripto en esta categoría',
+          );
+        }
+
+        const created = await tx.inscription.create({
+          data: {
             participantId: participant.id,
             categoryId,
+            teamId,
+            qrCode,
+            createdById,
+            status: InscriptionStatus.PENDIENTE,
           },
-        },
-      });
-      if (existing) {
-        throw new ConflictException(
-          'El participante ya está inscripto en esta categoría',
-        );
-      }
+          include: {
+            // S04/S10 — proyección y no `participant: true`, que arrastraba el
+            // domicilio y cualquier columna nueva.
+            participant: { select: PARTICIPANT_CONTACT },
+            category: { include: { discipline: true } },
+          },
+        });
 
-      return tx.inscription.create({
-        data: {
-          participantId: participant.id,
-          categoryId,
-          teamId,
-          qrCode,
-          createdById,
-          status: InscriptionStatus.PENDIENTE,
-        },
-        include: {
-          // S04/S10 — proyección y no `participant: true`, que arrastraba el
-          // domicilio y cualquier columna nueva.
-          participant: { select: PARTICIPANT_CONTACT },
-          category: { include: { discipline: true } },
-        },
+        await this.dniStaging.attach(tx, [
+          { participantId: participant.id, dni: promoted[0] },
+        ]);
+        return created;
       });
-    });
+    } catch (error) {
+      // Nada quedó en la base: se sueltan las copias definitivas. El staging
+      // sigue en pie para que el reintento no obligue a subir de nuevo el DNI.
+      await this.dniStaging.discardPromoted(promoted);
+      throw error;
+    }
+
+    await this.dniStaging.discardStaged(staged);
 
     const qrImage = await this.qr.renderImage(qrCode);
 

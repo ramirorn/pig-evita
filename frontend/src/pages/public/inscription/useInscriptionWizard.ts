@@ -8,6 +8,16 @@ import { Sex, type Inscription } from '@/types';
 import { useAllDisciplines } from '@/hooks/useDisciplines';
 import { useAllCategories } from '@/hooks/useCategories';
 import { useCreateInscription } from '@/hooks/useInscriptions';
+import { useNow } from '@/hooks/useNow';
+import {
+  describeSidesNotReady,
+  isDniReady,
+  stagedTokens,
+  withStagedSide,
+  type StagedDni,
+  type StagedFileRef,
+  type StagedSide,
+} from '@/lib/documents/dniStaging';
 import { logError } from '@/lib/logger';
 import { participantSchema } from '@/schemas';
 import { copiarAlPortapapeles, MENSAJE_COPIA_FALLIDA } from '@/lib/clipboard';
@@ -94,6 +104,10 @@ export function useInscriptionWizard({
   );
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [createdInscription, setCreatedInscription] = useState<Inscription | null>(null);
+  // El DNI se sube ANTES de inscribir (staging): acá viven sus tokens.
+  const [dni, setDni] = useState<StagedDni>({});
+  const now = useNow();
+  const dniListo = isDniReady(dni, now);
 
   // Las categorías se piden **de la disciplina elegida**, no todas. Antes era
   // `useCategories({ limit: 100 })` filtrando en el cliente, y 100 es el máximo
@@ -161,7 +175,10 @@ export function useInscriptionWizard({
       };
     }
 
-    return { valid: true, message: '¡Cumple todos los requisitos de edad y categoría!' };
+    return {
+      valid: true,
+      message: '¡Cumple todos los requisitos de edad y categoría!',
+    };
   }, [selectedCategory, calculatedAge, formData.sex, formData.birthDate, ageSubject]);
 
   /** Cada avance de paso vuelve al tope: el formulario es más alto que la pantalla. */
@@ -222,7 +239,17 @@ export function useInscriptionWizard({
     goToStep(3);
   };
 
+  /** Frente y dorso se pueden subir a la vez: el cambio se aplica sobre lo último. */
+  const handleDniSideChange = (side: StagedSide, file: StagedFileRef | null) => {
+    setDni((actual) => withStagedSide(actual, side, file));
+  };
+
   const handleSubmitInscription = async () => {
+    const pendiente = describeSidesNotReady(dni, Date.now());
+    if (pendiente) {
+      toast.error(`${pendiente} Subí el DNI (frente y dorso) para poder inscribir.`);
+      return;
+    }
     if (!termsAccepted) {
       toast.error('Debes aceptar el reglamento y la declaración jurada para continuar');
       return;
@@ -241,8 +268,11 @@ export function useInscriptionWizard({
         department: formData.department,
         address: formData.address.trim() || undefined,
         categoryId: formData.categoryId,
+        ...stagedTokens(dni),
       });
 
+      // El servidor consumió los archivos: los tokens ya no sirven.
+      setDni({});
       setCreatedInscription(response);
       goToStep(4);
     } catch (err) {
@@ -282,6 +312,7 @@ export function useInscriptionWizard({
     setFormData(formularioInicial(preselection));
     setTermsAccepted(false);
     setCreatedInscription(null);
+    setDni({});
     setStep(1);
   };
 
@@ -309,6 +340,9 @@ export function useInscriptionWizard({
     setFormData,
     termsAccepted,
     setTermsAccepted,
+    dni,
+    dniListo,
+    handleDniSideChange,
     createdInscription,
     disciplines,
     availableCategories,

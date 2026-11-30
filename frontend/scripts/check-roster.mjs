@@ -88,6 +88,7 @@ const {
   validarIntegrante,
   aplicarIntegrante,
   quitarIntegrante,
+  conservarDni,
   aPayloadPlantel,
   extraerDnisEnConflicto,
   leerBorradorPlantel,
@@ -808,6 +809,73 @@ const CLAVE_BORRADOR = 'evita_plantel_borrador_v2';
   else process.env.TZ = zonaOriginal;
   comprobar('una fecha vacía no rompe el cálculo', calcularEdad('', HOY) === null);
   comprobar('una fecha inventada no rompe el cálculo', calcularEdad('no-es-fecha', HOY) === null);
+}
+
+// -------------------------------------------------
+// 11. El DNI de cada integrante (staging): viaja, se conserva y vuelve del borrador
+// -------------------------------------------------
+{
+  instalarStorage();
+  fijarDuenioBorradorPlantel('usuario-dni');
+
+  const equipo = {
+    disciplineId: UUID(1),
+    categoryId: UUID(2),
+    teamName: 'Escuela N° 12',
+    locality: 'Clorinda',
+    department: 'Pilcomayo',
+  };
+  const vence = new Date(Date.now() + 100 * 60_000).toISOString();
+  const archivo = (token) => ({ token, originalName: 'dni.jpg', fileSize: 1200, expiresAt: vence });
+  const base = armarPlantel(2, 0);
+  const conDni = base.map((integrante, i) => ({
+    ...integrante,
+    dniFiles: { frente: archivo(`F${i}`), dorso: archivo(`D${i}`) },
+  }));
+
+  const payloadDni = aPayloadPlantel(equipo, conDni);
+  comprobar(
+    'cada integrante viaja con sus dos tokens de DNI',
+    payloadDni.members.every((m, i) => m.dniFrenteToken === `F${i}` && m.dniDorsoToken === `D${i}`),
+  );
+  comprobar(
+    'los archivos subidos (nombre, tamaño, vencimiento) no viajan: sólo los tokens',
+    payloadDni.members.every((m) => m.dniFiles === undefined && m.originalName === undefined),
+  );
+  comprobar(
+    'un integrante sin DNI viaja sin tokens (el backend responde 400 nombrándolo)',
+    aPayloadPlantel(equipo, base).members.every(
+      (m) => m.dniFrenteToken === undefined && m.dniDorsoToken === undefined,
+    ),
+  );
+  comprobar(
+    'el payload con DNI sigue validando contra el schema del envío',
+    teamInscriptionSchema.safeParse({ ...equipo, members: conDni }).success === true,
+  );
+
+  const editado = { ...conDni[0], firstName: 'Otro nombre' };
+  comprobar(
+    'editar los datos de un integrante conserva su DNI subido',
+    conservarDni({ ...editado, dniFiles: undefined }, conDni[0]).dniFiles?.frente?.token === 'F0',
+  );
+  comprobar(
+    'cambiar el NÚMERO de DNI descarta las fotos (eran de otra persona)',
+    conservarDni({ ...editado, dni: '39999999', dniFiles: undefined }, conDni[0]).dniFiles === undefined,
+  );
+  comprobar('un alta nueva no hereda nada', conservarDni(base[0], undefined).dniFiles === undefined);
+
+  guardarBorradorPlantel(equipo, conDni);
+  const vuelto = leerBorradorPlantel();
+  comprobar(
+    'los tokens del DNI vuelven con el borrador tras un F5',
+    vuelto?.members.every((m, i) => m.dniFiles?.frente?.token === `F${i}` && m.dniFiles?.dorso?.token === `D${i}`) === true,
+  );
+  comprobar(
+    'el borrador no guarda la clave del objeto ni el archivo, sólo el token',
+    !JSON.stringify(vuelto).includes('staging/'),
+  );
+  borrarBorradorPlantel();
+  cerrarSesionBorradorPlantel();
 }
 
 // -------------------------------------------------

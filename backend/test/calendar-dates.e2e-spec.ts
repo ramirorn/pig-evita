@@ -40,6 +40,7 @@ describe('Calendario (e2e)', () => {
   let findMany: jest.Mock;
   let create: jest.Mock;
   let venueFindUnique: jest.Mock;
+  let update: jest.Mock;
   const eventoGuardado = {
     id: 'e1',
     title: 'Guardado',
@@ -54,6 +55,9 @@ describe('Calendario (e2e)', () => {
   beforeEach(async () => {
     findMany = jest.fn(() => Promise.resolve([]));
     venueFindUnique = jest.fn(() => Promise.resolve(null));
+    update = jest.fn((args: { data: Record<string, unknown> }) =>
+      Promise.resolve({ ...eventoGuardado, ...args.data }),
+    );
     create = jest.fn((args: { data: Record<string, unknown> }) =>
       Promise.resolve({ id: 'e1', ...args.data }),
     );
@@ -64,9 +68,7 @@ describe('Calendario (e2e)', () => {
         create,
         findUnique: jest.fn(() => Promise.resolve(null)),
         findFirst: jest.fn(() => Promise.resolve(eventoGuardado)),
-        update: jest.fn((args: { data: Record<string, unknown> }) =>
-          Promise.resolve({ ...eventoGuardado, ...args.data }),
-        ),
+        update,
       },
       venue: { findUnique: venueFindUnique },
       discipline: { findUnique: jest.fn(() => Promise.resolve(null)) },
@@ -231,5 +233,81 @@ describe('Calendario (e2e)', () => {
       .set(auth(Role.ADMIN_PROVINCIAL))
       .send({ endDate: '2026-12-01T10:00:00Z' })
       .expect(400);
+  });
+
+  // -------------------------------------------------
+  // Sedes en el evento: editar fechas, asignar y quitar
+  // -------------------------------------------------
+  // Las sedes del seed tienen ids "de mano" (variante `1`): Postgres los acepta
+  // pero `IsUUID('all')` los rechazaba, así que cualquier evento con esa sede
+  // devolvía 400 al editarlo y la sede no se podía asignar a uno nuevo.
+  const EVENTO_ID = '11111111-1111-4111-8111-111111111111';
+  const SEDE_SEED = '11111111-1111-1111-1111-111111111111';
+  const SEDE_V4 = '5b6f1c0e-3a52-4c1c-9a7e-2f0a8d4e9b10';
+
+  const editar = (body: object) =>
+    request(app.getHttpServer())
+      .patch(`/calendar/${EVENTO_ID}`)
+      .set(auth(Role.ADMIN_PROVINCIAL))
+      .send(body);
+
+  it.each([
+    ['sede del seed (id no RFC)', SEDE_SEED],
+    ['sede con UUID v4', SEDE_V4],
+  ])('editar las fechas de un evento con %s → 200', async (_n, venueId) => {
+    venueFindUnique.mockResolvedValue({ id: venueId });
+    // Exactamente lo que arma el formulario: ISO completo y todos los campos.
+    await editar({
+      title: 'Guardado',
+      description: null,
+      startDate: '2026-12-12T12:00:00.000Z',
+      endDate: '2026-12-13T14:30:00.000Z',
+      stage: null,
+      disciplineId: null,
+      venueId,
+      isPublished: true,
+    }).expect(200);
+    const data = (update.mock.calls[0] as [{ data: Record<string, unknown> }])[0]
+      .data;
+    expect(data.venueId).toBe(venueId);
+    expect(data.startDate).toEqual(new Date('2026-12-12T12:00:00.000Z'));
+  });
+
+  it.each([
+    ['sede del seed (id no RFC)', SEDE_SEED],
+    ['sede con UUID v4', SEDE_V4],
+  ])('asignar una %s a un evento nuevo → 201', async (_n, venueId) => {
+    venueFindUnique.mockResolvedValue({ id: venueId });
+    await alta({
+      title: 'Con sede',
+      startDate: '2026-12-01T10:00:00.000Z',
+      endDate: null,
+      stage: null,
+      venueId,
+      disciplineId: null,
+      isPublished: true,
+    }).expect(201);
+    const data = (create.mock.calls[0] as [{ data: Record<string, unknown> }])[0]
+      .data;
+    expect(data.venueId).toBe(venueId);
+  });
+
+  it('quitar la sede (venueId null o vacío) la deja en null', async () => {
+    await editar({ venueId: null }).expect(200);
+    await editar({ venueId: '' }).expect(200);
+    for (const call of update.mock.calls as [{ data: Record<string, unknown> }][]) {
+      expect(call[0].data.venueId).toBeNull();
+    }
+    expect(venueFindUnique).not.toHaveBeenCalled();
+  });
+
+  it('un venueId que no tiene forma de UUID sigue dando 400', async () => {
+    await editar({ venueId: 'no-uuid' }).expect(400);
+    await editar({ venueId: '1111-1111' }).expect(400);
+  });
+
+  it('editar con una sede inexistente → 404 y no actualiza', async () => {
+    await editar({ venueId: SEDE_SEED }).expect(404);
+    expect(update).not.toHaveBeenCalled();
   });
 });

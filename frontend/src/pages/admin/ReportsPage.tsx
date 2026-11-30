@@ -7,6 +7,7 @@ import { useAllDisciplines } from '@/hooks/useDisciplines';
 import { useAllCategories } from '@/hooks/useCategories';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { usePermisos } from '@/hooks/usePermisos';
+import { useReportFilterOptions } from '@/hooks/useReportFilterOptions';
 
 import { REPORT_CARDS } from './reports/reportCards';
 import { ReportCard } from './reports/ReportCard';
@@ -24,6 +25,8 @@ export function ReportsPage() {
   const { data: categories } = useAllCategories({
     disciplineId: filters.disciplineId !== 'all' ? filters.disciplineId : undefined,
   });
+
+  const { data: opcionesTerritorio, isLoading: cargandoTerritorio } = useReportFilterOptions();
 
   const { loadingAction, isExporting, handleExport } = useReportExport(filters);
 
@@ -49,6 +52,8 @@ export function ReportsPage() {
         disciplines={disciplines ?? []}
         categories={categories ?? []}
         mostrarFiltroDepartamento={puedeFiltrarPorDepartamento}
+        opcionesTerritorio={opcionesTerritorio}
+        cargandoTerritorio={cargandoTerritorio}
       />
 
       {/* Report Cards Grid */}

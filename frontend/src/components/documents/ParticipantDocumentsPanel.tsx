@@ -18,7 +18,8 @@ import {
   currentDocumentsByType,
   describeMissing,
   isDocumentType,
-  missingFeaturedTypes,
+  missingOptionalTypes,
+  missingRequiredTypes,
 } from '@/lib/documents/documentRules';
 import { DocumentType } from '@/types';
 import { SelectField } from '@/components/ui/select';
@@ -45,7 +46,8 @@ export function ParticipantDocumentsPanel({
 
   const documents = useMemo(() => data ?? [], [data]);
   const current = useMemo(() => currentDocumentsByType(documents), [documents]);
-  const missing = useMemo(() => missingFeaturedTypes(documents), [documents]);
+  const missing = useMemo(() => missingRequiredTypes(documents), [documents]);
+  const missingOptional = useMemo(() => missingOptionalTypes(documents), [documents]);
 
   const uploadAs = (type: DocumentType) => (file: File, request: DocumentUploadRequest) =>
     upload.mutateAsync({ participantId, type, file, ...request });
@@ -68,12 +70,14 @@ export function ParticipantDocumentsPanel({
         ) : missingText ? (
           <span className="inline-flex items-start gap-2 font-medium text-warning-800">
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-            {missingText}
+            {missingText} El DNI es lo único obligatorio.
           </span>
         ) : (
           <span className="inline-flex items-center gap-2 font-medium text-secondary-700">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            Tiene el DNI y la ficha médica cargados.
+            {missingOptional.length === 0
+              ? 'Tiene el DNI y la ficha médica cargados.'
+              : 'Tiene el DNI cargado. La ficha médica es opcional y queda pendiente.'}
           </span>
         )}
       </p>

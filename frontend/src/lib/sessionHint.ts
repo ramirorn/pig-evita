@@ -51,3 +51,11 @@ export function convieneRestaurarSesion(pathname: string): boolean {
   if (pathname === ROUTES.LOGIN) return false;
   return pathname === ROUTES.ADMIN || pathname.startsWith(`${ROUTES.ADMIN}/`);
 }
+
+/**
+ * ¿Este navegador tuvo una sesión abierta? Sirve para decidir si vale la pena
+ * avisar "tu sesión terminó": un anónimo que abre `/admin` nunca tuvo una.
+ */
+export function huboSesionPrevia(): boolean {
+  return hayMarca();
+}

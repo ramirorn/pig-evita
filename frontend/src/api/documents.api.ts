@@ -30,7 +30,42 @@ export interface UploadDocumentOptions {
  */
 const UPLOAD_TIMEOUT_MS = 2 * 60_000;
 
+/** Respuesta de `POST /documents/staging`: el archivo quedó en la zona de paso. */
+export interface StagedDocumentResponse {
+  /** Token opaco que se manda en el alta de la inscripción. */
+  stagingToken: string;
+  documentType: DocumentType;
+  originalName: string;
+  fileSize: number;
+  /** ISO 8601: el archivo vence a las 2 horas. */
+  expiresAt: string;
+}
+
 export const documentsApi = {
+  /**
+   * Sube una cara del DNI ANTES de que exista la inscripción (staging). Mismas
+   * reglas de formato y tamaño que `upload`.
+   */
+  async stage(
+    type: DocumentType.DNI_FRENTE | DocumentType.DNI_DORSO,
+    file: File,
+    options: UploadDocumentOptions = {},
+  ): Promise<StagedDocumentResponse> {
+    const formData = new FormData();
+    formData.append('documentType', type);
+    formData.append('file', file);
+
+    const { data } = await apiClient.post<StagedDocumentResponse>('/documents/staging', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: UPLOAD_TIMEOUT_MS,
+      signal: options.signal,
+      onUploadProgress: options.onProgress
+        ? (event) => options.onProgress?.(event.loaded, event.total)
+        : undefined,
+    });
+    return data;
+  },
+
   /** Upload a document (multipart/form-data) */
   async upload(
     participantId: string,

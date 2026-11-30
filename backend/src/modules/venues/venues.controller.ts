@@ -10,7 +10,6 @@ import {
   Body,
   Param,
   Query,
-  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -19,12 +18,11 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { VenuesService } from './venues.service';
+import { ParseUuidFormatPipe } from './uuid-format';
 import { CreateVenueDto, UpdateVenueDto, VenueFilterDto } from './dto';
 import {
   Roles,
   Public,
-  CacheControl,
-  CACHE_TTL,
   PublicReadThrottle,
   CurrentUser,
 } from '../../common/decorators';
@@ -58,7 +56,12 @@ export class VenuesController {
   @Get()
   @Public() // Las sedes pueden ser consultadas públicamente para mapas o información general
   @PublicReadThrottle()
-  @CacheControl(CACHE_TTL.CATALOG)
+  // Sin `@CacheControl`: el listado devolvía `public, max-age=600`, y el
+  // navegador servía esa copia aun después de que el panel invalidara la query
+  // (el refetch de TanStack Query pasa por la caché HTTP). Resultado: una sede
+  // reactivada, renombrada o con foto nueva no se veía en /sedes hasta 10-20 min
+  // después. Sin el encabezado el navegador revalida siempre y Express responde
+  // 304 por ETag si no cambió nada.
   @ApiOperation({ summary: 'Listar sedes' })
   @ApiResponse({ status: 200, description: 'Lista de sedes paginada' })
   async findAll(@Query() filterDto: VenueFilterDto) {
@@ -69,7 +72,7 @@ export class VenuesController {
   @Public()
   @PublicReadThrottle()
   @ApiOperation({ summary: 'Obtener sede por ID' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+  async findOne(@Param('id', ParseUuidFormatPipe) id: string) {
     return this.venuesService.findOne(id);
   }
 
@@ -77,7 +80,7 @@ export class VenuesController {
   @Roles(...ACCIONES.VENUE_MANAGE)
   @ApiOperation({ summary: 'Actualizar sede' })
   async update(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', ParseUuidFormatPipe) id: string,
     @Body() updateDto: UpdateVenueDto,
     @CurrentUser() actor: JwtPayload,
   ) {
@@ -92,7 +95,7 @@ export class VenuesController {
   @Roles(...ACCIONES.VENUE_MANAGE)
   @ApiOperation({ summary: 'Eliminar sede' })
   async remove(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', ParseUuidFormatPipe) id: string,
     @CurrentUser() actor: JwtPayload,
   ) {
     return this.venuesService.remove(id, await this.scope.alcanceDe(actor));

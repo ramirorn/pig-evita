@@ -38,6 +38,7 @@ import { INSCRIPTION_PROVIDERS } from '../src/modules/inscriptions/inscriptions.
 import { DocumentsController } from '../src/modules/documents/documents.controller';
 import { DocumentsService } from '../src/modules/documents/documents.service';
 import { MinioService } from '../src/modules/documents/minio.service';
+import { crearDniStagingPermisivo } from './mocks/dni-staging';
 import { FileSignaturePipe } from '../src/modules/documents/file-signature.pipe';
 import { ReportsController } from '../src/modules/reports/reports.controller';
 import { ReportsService } from '../src/modules/reports/reports.service';
@@ -301,6 +302,7 @@ describe('Alcance territorial por rol (R05)', () => {
         ParticipantsService,
         TeamsService,
         ...INSCRIPTION_PROVIDERS,
+        crearDniStagingPermisivo().provider,
         DocumentsService,
         ReportsService,
         ScopeService,

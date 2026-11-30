@@ -34,6 +34,10 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   UPLOAD: 'Subida de archivo',
   DNI_CHANGE: 'Cambio de DNI',
   ACCESS_DENIED: 'Acceso denegado',
+  READ: 'Consulta',
+  READ_DOCUMENTS: 'Consulta de documentos',
+  READ_METRICS: 'Consulta de métricas',
+  EXPORT_REPORT: 'Exportación de reporte',
 };
 
 /**
@@ -63,6 +67,13 @@ export const AUDIT_ENTITY_LABELS: Readonly<Record<string, string>> = {
   reports: 'Reportes',
   User: 'Sesión de usuario',
   Route: 'Ruta protegida',
+  audit: 'Auditoría',
+  auth: 'Autenticación',
+  dashboard: 'Panel de control',
+  health: 'Estado del sistema',
+  localities: 'Localidades',
+  stats: 'Estadísticas',
+  unknown: 'Sin identificar',
 };
 
 /**
@@ -74,7 +85,7 @@ export const AUDIT_ENTITY_LABELS: Readonly<Record<string, string>> = {
  */
 export const AUDIT_ENTITY_FILTERS: readonly string[] = Object.keys(
   AUDIT_ENTITY_LABELS,
-).filter((clave) => clave !== 'User');
+).filter((clave) => clave !== 'User' && clave !== 'unknown');
 
 /** Familia visual de una acción: decide el color del distintivo. */
 export type TonoAccion = 'exito' | 'aviso' | 'peligro' | 'info' | 'neutro';
@@ -95,8 +106,12 @@ const TONO_POR_ACCION: Readonly<Record<string, TonoAccion>> = {
   REFRESH_TOKEN_REUSE: 'peligro',
   REFRESH_TOKEN_DENIED: 'peligro',
   ACCESS_DENIED: 'peligro',
+  EXPORT_REPORT: 'aviso',
   LOGIN: 'info',
   LOGOUT: 'info',
+  READ: 'info',
+  READ_DOCUMENTS: 'info',
+  READ_METRICS: 'info',
 };
 
 /**
@@ -180,4 +195,109 @@ export function rangoAuditoria(
     ...(fromDate ? { fromDate } : {}),
     ...(toDate ? { toDate } : {}),
   };
+}
+
+// -------------------------------------------------
+// Campos y descripción del detalle
+// -------------------------------------------------
+
+/**
+ * Nombre en castellano de cada campo que puede aparecer en `changes` (el cuerpo
+ * de la operación o los filtros de una consulta). Una clave que no está acá se
+ * muestra legible (`humanizarCampo`), nunca como el nombre interno.
+ */
+export const AUDIT_FIELD_LABELS: Readonly<Record<string, string>> = {
+  abreEn: 'Fecha de apertura',
+  address: 'Dirección',
+  ageCriterion: 'Criterio de edad',
+  birthDate: 'Fecha de nacimiento',
+  capacity: 'Capacidad',
+  categories: 'Categorías',
+  category: 'Categoría',
+  categoryId: 'Categoría',
+  cierraEn: 'Fecha de cierre',
+  competitionId: 'Competencia',
+  content: 'Contenido',
+  department: 'Departamento',
+  description: 'Descripción',
+  discipline: 'Disciplina',
+  disciplineId: 'Disciplina',
+  dni: 'DNI',
+  email: 'Correo electrónico',
+  endDate: 'Fecha de fin',
+  excerpt: 'Resumen',
+  firstName: 'Nombre',
+  format: 'Formato',
+  fromDate: 'Desde',
+  imageKey: 'Imagen',
+  institution: 'Institución',
+  isActive: 'Activo',
+  isPublished: 'Publicado',
+  lastName: 'Apellido',
+  latitude: 'Latitud',
+  limit: 'Cantidad por página',
+  locality: 'Localidad',
+  localityId: 'Localidad',
+  longitude: 'Longitud',
+  maxAge: 'Edad máxima',
+  maxParticipants: 'Máximo de participantes',
+  minAge: 'Edad mínima',
+  name: 'Nombre',
+  notes: 'Notas',
+  page: 'Página',
+  participantId: 'Participante',
+  password: 'Contraseña',
+  phone: 'Teléfono',
+  rejectionNote: 'Motivo del rechazo',
+  role: 'Rol',
+  search: 'Búsqueda',
+  sex: 'Sexo',
+  sortBy: 'Orden',
+  sortOrder: 'Sentido del orden',
+  stage: 'Etapa',
+  startDate: 'Fecha de inicio',
+  status: 'Estado',
+  teamId: 'Equipo',
+  title: 'Título',
+  toDate: 'Hasta',
+  type: 'Tipo',
+  userId: 'Usuario',
+  venueId: 'Sede',
+  zone: 'Zona',
+};
+
+/** `startDate` → "Start date" como último recurso para un campo sin etiqueta. */
+export function humanizarCampo(clave: string): string {
+  const limpio = clave
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (!limpio) return SIN_VALOR;
+  return limpio.charAt(0).toUpperCase() + limpio.slice(1);
+}
+
+/** Nombre en castellano de un campo del detalle. */
+export function etiquetaCampo(clave: string): string {
+  return AUDIT_FIELD_LABELS[clave] ?? humanizarCampo(clave);
+}
+
+/**
+ * Campos que tocó una operación, en castellano y sin repetidos, para el
+ * detalle de la fila. Sólo los nombres: los valores pueden ser datos
+ * personales y no hacen falta para entender qué se hizo.
+ */
+export function camposAuditoria(
+  changes: Record<string, unknown> | null | undefined,
+): string[] {
+  if (!changes || typeof changes !== 'object') return [];
+  return [...new Set(Object.keys(changes).map(etiquetaCampo))];
+}
+
+/** Frase corta que resume el movimiento: "Alta · Sedes". */
+export function descripcionAuditoria(
+  action: string | null | undefined,
+  entity: string | null | undefined,
+): string {
+  return `${etiquetaAccion(action)} · ${etiquetaEntidad(entity)}`;
 }

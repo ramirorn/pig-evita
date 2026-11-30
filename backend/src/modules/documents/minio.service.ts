@@ -582,6 +582,98 @@ export class MinioService implements OnModuleInit {
   }
 
   /**
+   * Metadatos de un objeto, o `null` si no existe. Sirve para comprobar que un
+   * archivo subido en un paso anterior (staging) sigue estando antes de
+   * apoyarse en él. Leer no tiene efectos: el reintento es seguro.
+   */
+  async statObject(
+    objectName: string,
+  ): Promise<{ size: number; lastModified: Date } | null> {
+    await this.asegurarBucketPrivado();
+
+    const cleanObjectName = this.normalizeObjectName(objectName);
+
+    try {
+      const stat = await this.withRetry('statObject', () =>
+        this.minioClient.statObject(this.bucketName, cleanObjectName),
+      );
+      return { size: stat.size, lastModified: stat.lastModified };
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      if (code === 'NoSuchKey' || code === 'NotFound') {
+        return null;
+      }
+      this.logger.error(
+        `Failed to stat file in MinIO: ${(error as Error).message}`,
+      );
+      throw new InternalServerErrorException('Error al leer el archivo');
+    }
+  }
+
+  /**
+   * Copia un objeto dentro del bucket (del lado del servidor, sin bajar los
+   * bytes) a una clave nueva `<carpeta>/<uuid>-<nombre>.<ext>` y la devuelve.
+   * Conserva el `Content-Type` y el `Content-Disposition` del original. La
+   * clave destino es nueva en cada llamada, así que repetirla es seguro.
+   */
+  async copyObject(
+    sourceObjectName: string,
+    folder: string,
+    filename: string,
+  ): Promise<string> {
+    await this.asegurarBucketPrivado();
+
+    const source = this.normalizeObjectName(sourceObjectName);
+    const target = this.buildObjectName(folder, filename);
+
+    try {
+      await this.withRetry('copyObject', () =>
+        this.minioClient.copyObject(
+          this.bucketName,
+          target,
+          `/${this.bucketName}/${source}`,
+        ),
+      );
+      return target;
+    } catch (error) {
+      this.logger.error(
+        `Failed to copy file in MinIO: ${(error as Error).message}`,
+      );
+      throw new InternalServerErrorException('Error al guardar el archivo');
+    }
+  }
+
+  /** Lista los objetos bajo un prefijo, con su fecha de última modificación. */
+  async listObjects(
+    prefix: string,
+  ): Promise<Array<{ name: string; lastModified: Date }>> {
+    await this.asegurarBucketPrivado();
+
+    try {
+      const stream = this.minioClient.listObjectsV2(
+        this.bucketName,
+        prefix,
+        true,
+      );
+      const found: Array<{ name: string; lastModified: Date }> = [];
+      for await (const item of stream as AsyncIterable<{
+        name?: string;
+        lastModified?: Date;
+      }>) {
+        if (item.name && item.lastModified) {
+          found.push({ name: item.name, lastModified: item.lastModified });
+        }
+      }
+      return found;
+    } catch (error) {
+      this.logger.error(
+        `Failed to list files in MinIO: ${(error as Error).message}`,
+      );
+      throw new InternalServerErrorException('Error al listar los archivos');
+    }
+  }
+
+  /**
    * Elimina un archivo de MinIO.
    */
   async deleteFile(objectName: string): Promise<void> {

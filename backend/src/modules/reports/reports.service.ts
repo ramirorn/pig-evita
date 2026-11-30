@@ -22,6 +22,10 @@ import { ReportContext } from './definitions/report-context';
 import { resultsReport } from './definitions/results.report';
 import { teamsReport } from './definitions/teams.report';
 import { ReportWriter } from './report-writer';
+import {
+  opcionesFiltrosReporte,
+  type OpcionesFiltrosReporte,
+} from './report-filter-options';
 import type {
   DestinoReporte,
   EspecificacionReporte,
@@ -87,6 +91,11 @@ export class ReportsService {
     competitionId?: string,
   ): EspecificacionReporte {
     return resultsReport(this.ctx, alcance, competitionId);
+  }
+
+  /** Departamentos y localidades que existen en los datos, dentro del alcance. */
+  opcionesDeFiltros(alcance: Alcance): Promise<OpcionesFiltrosReporte> {
+    return opcionesFiltrosReporte(this.ctx, alcance);
   }
 
   escribirCsv(

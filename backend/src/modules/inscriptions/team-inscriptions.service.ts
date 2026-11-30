@@ -22,6 +22,10 @@ import {
   TeamInscriptionResultDto,
 } from './dto';
 import { InscriptionQrService } from './inscription-qr.service';
+import {
+  DniStagingService,
+  type PromotedDni,
+} from '../documents/dni-staging.service';
 import { memberEligibilityError } from './inscription-eligibility';
 import {
   rosterConsistencyError,
@@ -99,6 +103,7 @@ export class TeamInscriptionsService {
     private readonly prisma: PrismaService,
     private readonly scope: ScopeService,
     private readonly qr: InscriptionQrService,
+    private readonly dniStaging: DniStagingService,
   ) {}
 
   async createTeam(
@@ -132,13 +137,29 @@ export class TeamInscriptionsService {
     // una conexión abierta mientras se generan.
     const qrCodes = members.map(() => this.qr.generateCode());
 
-    const written = await this.persist(
-      dto,
-      catalog,
-      qrCodes,
-      createdById,
-      alcance,
-    );
+    // El DNI de cada integrante se subió antes a staging. Se verifica TODO el
+    // plantel junto (un solo 400 que nombra a cada integrante al que le falta)
+    // y se copia a su clave definitiva antes de abrir la transacción.
+    const staged = await this.dniStaging.verifyClaims(members, createdById);
+    const promoted = await this.dniStaging.promote(staged);
+
+    let written;
+    try {
+      written = await this.persist(
+        dto,
+        catalog,
+        qrCodes,
+        createdById,
+        alcance,
+        promoted,
+      );
+    } catch (error) {
+      // Sin plantel en la base no tiene que quedar ningún objeto definitivo; el
+      // staging sigue para que el reintento no pida subir 32 archivos de nuevo.
+      await this.dniStaging.discardPromoted(promoted);
+      throw error;
+    }
+    await this.dniStaging.discardStaged(staged);
 
     const qrImages = await Promise.all(
       written.inscriptions.map((i) => this.qr.renderImage(i.qrCode)),
@@ -306,10 +327,19 @@ export class TeamInscriptionsService {
     qrCodes: string[],
     createdById: string,
     alcance: Alcance,
+    promoted: PromotedDni[],
   ) {
     try {
       return await this.prisma.$transaction((tx) =>
-        this.writeRoster(tx, dto, catalog, qrCodes, createdById, alcance),
+        this.writeRoster(
+          tx,
+          dto,
+          catalog,
+          qrCodes,
+          createdById,
+          alcance,
+          promoted,
+        ),
       );
     } catch (error) {
       if (error instanceof DniOutsideScopeError) {
@@ -330,6 +360,7 @@ export class TeamInscriptionsService {
     qrCodes: string[],
     createdById: string,
     alcance: Alcance,
+    promoted: PromotedDni[],
   ) {
     const { members } = dto;
     const { category } = catalog;
@@ -431,6 +462,11 @@ export class TeamInscriptionsService {
     // El lote no garantiza el orden de devolución: se reordena por QR (único).
     const byQr = new Map(created.map((i) => [i.qrCode, i]));
     const inscriptions = qrCodes.map((code) => byQr.get(code)!);
+
+    await this.dniStaging.attach(
+      tx,
+      participants.map((p, i) => ({ participantId: p.id, dni: promoted[i] })),
+    );
 
     return { team, participants, inscriptions };
   }

@@ -30,6 +30,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { IconPicker } from '@/components/ui/icon-picker';
+import { DISCIPLINE_ICONS, resolveDisciplineIcon } from '@/lib/disciplineIcons';
 import { logError } from '@/lib/logger';
 
 type DisciplineFormInput = z.input<typeof disciplineSchema>;
@@ -44,6 +46,7 @@ function toFormValues(initialData?: Discipline): DisciplineFormInput {
       resultType: ResultType.TIEMPO,
       minPlayers: 1,
       maxPlayers: 1,
+      icon: null,
       sortOrder: 0,
       isActive: true,
     };
@@ -59,6 +62,7 @@ function toFormValues(initialData?: Discipline): DisciplineFormInput {
     // legítimo ("no admite suplentes") y con `||` se perdería en cada edición.
     titulares: initialData.titulares ?? undefined,
     maxSuplentes: initialData.maxSuplentes ?? undefined,
+    icon: initialData.icon ?? null,
     sortOrder: initialData.sortOrder,
     isActive: initialData.isActive,
   };
@@ -92,6 +96,9 @@ export function DisciplineForm({ initialData, onSuccess, onCancel }: DisciplineF
   // formulario los muestra u oculta según el tipo elegido en vivo.
   const tipoElegido = form.watch('type');
   const esEquipo = tipoElegido === DisciplineType.EQUIPO;
+  // Mientras no haya icono elegido, se muestra el que se deduce del nombre.
+  const nombreEscrito = form.watch('name');
+  const iconoSugerido = resolveDisciplineIcon({ name: nombreEscrito ?? '' });
 
   const onSubmit = async (values: DisciplineFormValues) => {
     // Una disciplina que dejó de ser de equipo no puede seguir arrastrando un
@@ -287,6 +294,30 @@ export function DisciplineForm({ initialData, onSuccess, onCancel }: DisciplineF
             </div>
           </div>
         )}
+
+        <FormField
+          control={form.control}
+          name="icon"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel id="discipline-icon-label">Icono</FormLabel>
+              <p className="text-xs text-muted-foreground">
+                {field.value
+                  ? 'Es el que se ve en el listado y en el detalle de la disciplina.'
+                  : `Sin elegir, se usa ${iconoSugerido.label.toLowerCase()} según el nombre.`}
+              </p>
+              <FormControl>
+                <IconPicker
+                  options={DISCIPLINE_ICONS}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  aria-labelledby="discipline-icon-label"
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
 
         <FormField
           control={form.control}

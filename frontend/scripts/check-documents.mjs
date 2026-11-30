@@ -62,6 +62,19 @@ const {
   DOCUMENT_STATUS_BADGE_CLASSES,
   DOCUMENT_ERROR_MESSAGES,
   DOCUMENT_UPLOADER_RULES,
+  STAGED_DNI_UPLOADER_RULES,
+  STAGING_TTL_MS,
+  isStagedFileValid,
+  stagedSideState,
+  sidesNotReady,
+  isDniReady,
+  expiredSides,
+  stagedTokens,
+  withStagedSide,
+  toStagedFileRef,
+  describeSidesNotReady,
+  countWithoutDni,
+  describeMembersWithoutDni,
   documentErrorKindFromStatus,
   classifyUploadError,
   isCanceledUpload,
@@ -69,7 +82,10 @@ const {
   uploadPercent,
   safeDocumentUrl,
   currentDocumentsByType,
-  missingFeaturedTypes,
+  missingRequiredTypes,
+  missingOptionalTypes,
+  REQUIRED_DOCUMENT_TYPES,
+  OPTIONAL_DOCUMENT_TYPES,
   countByStatus,
   describeMissing,
   validateRejectionNote,
@@ -314,7 +330,23 @@ comprobar('un tamaño inválido no imprime basura', formatFileSize(-1) === '' &&
     updatedAt: createdAt,
   });
 
-  comprobar('sin papeles faltan los tres', missingFeaturedTypes([]).length === 3);
+  comprobar('sin papeles faltan los dos DNI (lo único obligatorio)', missingRequiredTypes([]).length === 2);
+  comprobar(
+    'el DNI frente y dorso son los únicos obligatorios',
+    JSON.stringify([...REQUIRED_DOCUMENT_TYPES]) === JSON.stringify([DocumentType.DNI_FRENTE, DocumentType.DNI_DORSO]),
+  );
+  comprobar(
+    'la ficha médica es opcional',
+    JSON.stringify([...OPTIONAL_DOCUMENT_TYPES]) === JSON.stringify([DocumentType.CERTIFICADO_MEDICO]) &&
+      !REQUIRED_DOCUMENT_TYPES.includes(DocumentType.CERTIFICADO_MEDICO),
+  );
+  comprobar(
+    'con ambos DNI cargados no falta nada obligatorio aunque falte la ficha',
+    missingRequiredTypes([
+      doc('f', DocumentType.DNI_FRENTE, DocumentStatus.PENDIENTE, '2026-09-20T10:00:00.000Z'),
+      doc('d', DocumentType.DNI_DORSO, DocumentStatus.APROBADO, '2026-09-20T10:00:00.000Z'),
+    ]).length === 0,
+  );
   comprobar(
     'el aviso de faltantes enumera en castellano',
     describeMissing([DocumentType.DNI_DORSO, DocumentType.CERTIFICADO_MEDICO]) === 'Faltan DNI (dorso) y Ficha médica.',
@@ -336,11 +368,15 @@ comprobar('un tamaño inválido no imprime basura', formatFileSize(-1) === '' &&
     'el orden de llegada no cambia cuál es el vigente',
     currentDocumentsByType([...carpeta].reverse()).get(DocumentType.DNI_FRENTE)?.id === 'frente-nuevo',
   );
-  const faltan = missingFeaturedTypes(carpeta);
+  const faltan = missingRequiredTypes(carpeta);
   comprobar(
-    'falta el dorso (nunca se subió) y la ficha (rechazada)',
-    JSON.stringify(faltan) === JSON.stringify([DocumentType.DNI_DORSO, DocumentType.CERTIFICADO_MEDICO]),
+    'falta sólo el dorso (nunca se subió): la ficha rechazada no es obligatoria',
+    JSON.stringify(faltan) === JSON.stringify([DocumentType.DNI_DORSO]),
     JSON.stringify(faltan),
+  );
+  comprobar(
+    'la ficha rechazada figura como opcional pendiente',
+    JSON.stringify(missingOptionalTypes(carpeta)) === JSON.stringify([DocumentType.CERTIFICADO_MEDICO]),
   );
   const conteo = countByStatus(carpeta);
   comprobar(
@@ -456,6 +492,162 @@ comprobar('rechazar con motivo se permite', validateRejectionNote('Foto borrosa'
   const plantel = await leer('src/pages/admin/inscription/StepTeamSuccess.tsx');
   comprobar('el paso final individual ofrece la carga', individual.includes('IndividualInscriptionDocuments'));
   comprobar('el paso final del plantel ofrece la carga por integrante', plantel.includes('TeamInscriptionDocuments'));
+}
+
+// -------------------------------------------------
+// 5. DNI previo a la inscripción (staging)
+// -------------------------------------------------
+{
+  const servicio = await readFile(
+    path.join(BACKEND, 'src/modules/documents/dni-staging.service.ts'),
+    'utf8',
+  );
+  const controller = await readFile(
+    path.join(BACKEND, 'src/modules/documents/documents.controller.ts'),
+    'utf8',
+  );
+  const dtoAlta = await readFile(
+    path.join(BACKEND, 'src/modules/inscriptions/dto/inscriptions.dto.ts'),
+    'utf8',
+  );
+  const horas = servicio.match(/STAGING_TTL_MS\s*=\s*(\d+)\s*\*\s*60\s*\*\s*60\s*\*\s*1000/);
+
+  comprobar(
+    'la vigencia del DNI en staging es la misma que en el backend (2 h)',
+    horas !== null && Number(horas[1]) * 3_600_000 === STAGING_TTL_MS,
+    `cliente=${STAGING_TTL_MS}`,
+  );
+  comprobar('el backend expone POST /documents/staging', /@Post\('staging'\)/.test(controller));
+  comprobar(
+    'el alta (individual y plantel) recibe dniFrenteToken y dniDorsoToken',
+    (dtoAlta.match(/dniFrenteToken\?: string/g) ?? []).length === 2 &&
+      (dtoAlta.match(/dniDorsoToken\?: string/g) ?? []).length === 2,
+  );
+
+  const AHORA = Date.parse('2026-09-15T12:00:00.000Z');
+  const archivoSubido = (token, minutosDeVida) => ({
+    token,
+    originalName: 'dni.jpg',
+    fileSize: 1000,
+    expiresAt: new Date(AHORA + minutosDeVida * 60_000).toISOString(),
+  });
+  const vivo = (token) => archivoSubido(token, 100);
+
+  comprobar('sin nada subido faltan las dos caras', sidesNotReady(undefined, AHORA).join() === 'frente,dorso');
+  comprobar('con una sola cara el DNI no está listo', !isDniReady({ frente: vivo('a') }, AHORA));
+  comprobar('con las dos caras vigentes el DNI está listo', isDniReady({ frente: vivo('a'), dorso: vivo('b') }, AHORA));
+  comprobar(
+    'una cara vencida cuenta como no lista y se distingue de la que nunca se subió',
+    stagedSideState({ frente: archivoSubido('a', -5), dorso: vivo('b') }, 'frente', AHORA) === 'expired' &&
+      stagedSideState({ dorso: vivo('b') }, 'frente', AHORA) === 'missing' &&
+      expiredSides({ frente: archivoSubido('a', -5), dorso: vivo('b') }, AHORA).join() === 'frente',
+  );
+  comprobar(
+    'un token que vence en un minuto ya no se manda (margen para señal floja)',
+    !isStagedFileValid(archivoSubido('a', 1), AHORA) && isStagedFileValid(archivoSubido('a', 10), AHORA),
+  );
+  comprobar('una fecha ilegible no se da por vigente', !isStagedFileValid({ ...vivo('a'), expiresAt: 'ayer' }, AHORA));
+  comprobar('un token vacío no se da por vigente', !isStagedFileValid({ ...vivo(''), token: '' }, AHORA));
+
+  const completo = { frente: vivo('F'), dorso: vivo('D') };
+  comprobar(
+    'los tokens viajan como dniFrenteToken y dniDorsoToken',
+    stagedTokens(completo).dniFrenteToken === 'F' && stagedTokens(completo).dniDorsoToken === 'D',
+  );
+  comprobar(
+    'sin DNI no viaja ningún token',
+    stagedTokens(undefined).dniFrenteToken === undefined && stagedTokens({}).dniDorsoToken === undefined,
+  );
+  comprobar(
+    'cambiar una cara no pisa la otra (frente y dorso se suben a la vez)',
+    (() => {
+      const conFrente = withStagedSide({}, 'frente', vivo('F'));
+      const conAmbas = withStagedSide(conFrente, 'dorso', vivo('D'));
+      const sinFrente = withStagedSide(conAmbas, 'frente', null);
+      return (
+        conAmbas.frente?.token === 'F' &&
+        conAmbas.dorso?.token === 'D' &&
+        sinFrente.frente === undefined &&
+        sinFrente.dorso?.token === 'D'
+      );
+    })(),
+  );
+  comprobar(
+    'la respuesta del backend se guarda sin la clave del objeto',
+    (() => {
+      const ref = toStagedFileRef({
+        stagingToken: 'T',
+        originalName: 'x.png',
+        fileSize: 5,
+        expiresAt: 'z',
+        documentType: 'DNI_FRENTE',
+      });
+      return Object.keys(ref).sort().join() === 'expiresAt,fileSize,originalName,token' && ref.token === 'T';
+    })(),
+  );
+
+  comprobar('el aviso dice qué cara falta', describeSidesNotReady({ dorso: vivo('D') }, AHORA) === 'Falta el DNI (frente).');
+  comprobar(
+    'el aviso de una cara vencida pide subirla de nuevo',
+    describeSidesNotReady({ frente: archivoSubido('a', -5), dorso: vivo('D') }, AHORA) ===
+      'El DNI (frente) venció: subilo de nuevo.',
+  );
+  comprobar(
+    'el aviso con las dos faltantes las nombra',
+    describeSidesNotReady({}, AHORA) === 'Faltan el DNI (frente) y el DNI (dorso).',
+  );
+  comprobar('con el DNI listo no hay aviso', describeSidesNotReady(completo, AHORA) === null);
+
+  const plantel = [
+    { dniFiles: completo },
+    {},
+    { dniFiles: { frente: vivo('x') } },
+    { dniFiles: { frente: archivoSubido('a', -9), dorso: vivo('d') } },
+  ];
+  comprobar('se cuentan los integrantes sin DNI listo (falta, a medias o vencido)', countWithoutDni(plantel, AHORA) === 3);
+  comprobar(
+    'el aviso del plantel concuerda en singular y plural',
+    describeMembersWithoutDni(1) === 'Falta el DNI de 1 integrante.' &&
+      describeMembersWithoutDni(4) === 'Faltan los DNI de 4 integrantes.' &&
+      describeMembersWithoutDni(0) === null,
+  );
+
+  comprobar(
+    'las reglas del DNI previo usan los mismos límites y formatos que los documentos',
+    STAGED_DNI_UPLOADER_RULES.accept === DOCUMENT_UPLOADER_RULES.accept &&
+      STAGED_DNI_UPLOADER_RULES.validate(archivo('dni.png', 6 * MB, 'image/png')).ok === false,
+  );
+  comprobar(
+    'el 403 del DNI previo habla de que el usuario no puede cargarlo',
+    /usuario no puede/.test(STAGED_DNI_UPLOADER_RULES.describeError({ response: { status: 403 } }).title),
+  );
+  comprobar(
+    'el DNI subido todavía no está pendiente de revisión: se adjunta al enviar',
+    /envíes la inscripción/.test(STAGED_DNI_UPLOADER_RULES.doneText) &&
+      /inscripción/.test(STAGED_DNI_UPLOADER_RULES.announceDone('DNI (frente)')),
+  );
+
+  const dniSection = await leer('src/components/documents/DniUploadSection.tsx');
+  const reviewIndividual = await leer('src/pages/public/inscription/StepReview.tsx');
+  const reviewPlantel = await leer('src/pages/admin/inscription/StepTeamReview.tsx');
+  const hookIndividual = await leer('src/pages/public/inscription/useInscriptionWizard.ts');
+  const hookPlantel = await leer('src/pages/admin/inscription/useTeamInscriptionWizard.ts');
+  comprobar('el paso de confirmación individual pide el DNI', reviewIndividual.includes('DniUploadSection'));
+  comprobar(
+    'el botón de confirmar individual queda bloqueado sin DNI',
+    /disabled=\{[^}]*!dniListo/.test(reviewIndividual),
+  );
+  comprobar('el envío individual manda los tokens del DNI', hookIndividual.includes('stagedTokens(dni)'));
+  comprobar(
+    'el botón de confirmar el plantel queda bloqueado si falta algún DNI',
+    /disabled=\{[^}]*sinDni > 0/.test(reviewPlantel),
+  );
+  comprobar(
+    'el plantel no se envía con tokens vencidos',
+    hookPlantel.includes('isDniReady') && hookPlantel.includes('describeMembersWithoutDni'),
+  );
+  comprobar('el uploader del DNI avisa por cara (no pisa la otra al subir en paralelo)', dniSection.includes('onSideChange'));
+  comprobar('el DNI previo no usa HTTP directo (pasa por el hook)', !dniSection.includes('@/api/'));
 }
 
 // -------------------------------------------------

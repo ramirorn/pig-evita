@@ -65,6 +65,23 @@ export function useUploadDocument() {
   });
 }
 
+export interface StageDocumentVariables extends UploadDocumentOptions {
+  type: DocumentType.DNI_FRENTE | DocumentType.DNI_DORSO;
+  file: File;
+}
+
+/**
+ * Subida previa del DNI (antes de inscribir). Igual que `useUploadDocument`:
+ * sin toasts (el uploader muestra el error en su tarjeta) y sin invalidar
+ * nada, porque todavía no hay participante cuya carpeta refrescar.
+ */
+export function useStageDocument() {
+  return useMutation({
+    mutationFn: ({ type, file, onProgress, signal }: StageDocumentVariables) =>
+      documentsApi.stage(type, file, { onProgress, signal }),
+  });
+}
+
 export function useReviewDocument() {
   const queryClient = useQueryClient();
   const scope = useQueryScope();

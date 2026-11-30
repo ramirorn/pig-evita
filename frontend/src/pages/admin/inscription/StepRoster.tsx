@@ -1,7 +1,7 @@
 // ===========================================
 // Paso 2: Carga del plantel
 // ===========================================
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Users,
   ArrowLeft,
@@ -13,12 +13,24 @@ import {
   AlertTriangle,
   History,
   Info,
+  CheckCircle2,
+  ChevronDown,
 } from 'lucide-react';
 import { RosterMemberForm } from './RosterMemberForm';
 import { calcularEdad, hayLugar, type RosterMember } from './rosterModel';
 import type { TeamInscriptionWizard } from './useTeamInscriptionWizard';
 import { DEPARTMENT_OPTIONS } from '@/lib/constants';
 import { SelectField } from '@/components/ui/select';
+import { DniUploadSection } from '@/components/documents/DniUploadSection';
+import { useNow } from '@/hooks/useNow';
+import {
+  describeMembersWithoutDni,
+  describeSidesNotReady,
+  isDniReady,
+  type StagedFileRef,
+  type StagedSide,
+} from '@/lib/documents/dniStaging';
+import { cn } from '@/lib/utils';
 
 /** Contador siempre visible: es la única forma de saber cuánto falta. */
 function ContadorPlantel({
@@ -62,24 +74,57 @@ function ContadorPlantel({
   );
 }
 
+/** Cuántos integrantes ya tienen el DNI listo: sin él no se puede confirmar. */
+function ContadorDni({ total, sinDni }: { total: number; sinDni: number }) {
+  if (total === 0) return null;
+  const listos = total - sinDni;
+  const falta = describeMembersWithoutDni(sinDni);
+
+  return (
+    <div className="flex flex-wrap items-center gap-3" role="status" aria-live="polite">
+      <span
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${
+          sinDni === 0
+            ? 'bg-secondary-50 border-secondary-200 text-secondary-800'
+            : 'bg-warning-50 border-warning-200 text-warning-800'
+        }`}
+      >
+        DNI cargado {listos}/{total}
+      </span>
+      {falta && (
+        <span className="text-xs font-medium text-primary-600">
+          {falta} Abrí la fila de cada uno para subirlo: sin el DNI no se puede confirmar.
+        </span>
+      )}
+    </div>
+  );
+}
+
 function FilaIntegrante({
   integrante,
   enConflicto,
   enEdicion,
   onEditar,
   onEliminar,
+  onDniSideChange,
 }: {
   integrante: RosterMember;
   enConflicto: boolean;
   enEdicion: boolean;
   onEditar: () => void;
   onEliminar: () => void;
+  onDniSideChange: (side: StagedSide, file: StagedFileRef | null) => void;
 }) {
   const edad = calcularEdad(integrante.birthDate);
+  const now = useNow();
+  const [dniAbierto, setDniAbierto] = useState(false);
+  const panelId = useId();
+  const dniListo = isDniReady(integrante.dniFiles, now);
+  const nombre = `${integrante.lastName}, ${integrante.firstName}`;
 
   return (
     <li
-      className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${
+      className={`rounded-xl border transition-colors ${
         enConflicto
           ? 'border-destructive/30 bg-destructive-50'
           : enEdicion
@@ -87,57 +132,105 @@ function FilaIntegrante({
             : 'border-primary-100 bg-white'
       }`}
     >
-      <span
-        className={`w-9 h-9 flex-shrink-0 rounded-full flex items-center justify-center text-xs font-bold ${
-          integrante.isSubstitute
-            ? 'bg-surface text-primary-600 border border-primary-200'
-            : 'bg-primary-800 text-white'
-        }`}
-      >
-        {integrante.isSubstitute ? 'SUP' : 'TIT'}
-      </span>
+      <div className="flex items-center gap-3 p-3">
+        <span
+          className={`w-9 h-9 flex-shrink-0 rounded-full flex items-center justify-center text-xs font-bold ${
+            integrante.isSubstitute
+              ? 'bg-surface text-primary-600 border border-primary-200'
+              : 'bg-primary-800 text-white'
+          }`}
+        >
+          {integrante.isSubstitute ? 'SUP' : 'TIT'}
+        </span>
 
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-primary-900 truncate">
-          {integrante.lastName}, {integrante.firstName}
-          {integrante.isCaptain && (
-            <span className="ml-2 inline-flex items-center gap-1 text-xs font-bold text-accent-700 bg-accent-50 px-1.5 py-0.5 rounded-md align-middle">
-              <Star className="w-3 h-3" aria-hidden="true" />
-              Capitán
-            </span>
-          )}
-        </p>
-        <p className="text-xs text-primary-600 truncate">
-          DNI {integrante.dni}
-          {edad !== null ? ` · ${edad} años` : ''}
-          {integrante.position ? ` · ${integrante.position}` : ''}
-          {typeof integrante.shirtNumber === 'number' ? ` · N° ${integrante.shirtNumber}` : ''}
-        </p>
-        {enConflicto && (
-          <p className="mt-1 text-xs font-bold text-destructive-700 flex items-center gap-1">
-            <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-            El sistema rechazó a esta persona. Corregí su ficha o sacala del plantel.
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-primary-900 truncate">
+            {integrante.lastName}, {integrante.firstName}
+            {integrante.isCaptain && (
+              <span className="ml-2 inline-flex items-center gap-1 text-xs font-bold text-accent-700 bg-accent-50 px-1.5 py-0.5 rounded-md align-middle">
+                <Star className="w-3 h-3" aria-hidden="true" />
+                Capitán
+              </span>
+            )}
           </p>
-        )}
+          <p className="text-xs text-primary-600 truncate">
+            DNI {integrante.dni}
+            {edad !== null ? ` · ${edad} años` : ''}
+            {integrante.position ? ` · ${integrante.position}` : ''}
+            {typeof integrante.shirtNumber === 'number' ? ` · N° ${integrante.shirtNumber}` : ''}
+          </p>
+          {enConflicto && (
+            <p className="mt-1 text-xs font-bold text-destructive-700 flex items-center gap-1">
+              <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+              El sistema rechazó a esta persona. Corregí su ficha o sacala del plantel.
+            </p>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <button
+            type="button"
+            onClick={onEditar}
+            aria-label={`Editar a ${integrante.firstName} ${integrante.lastName}`}
+            className="p-2 rounded-lg text-primary-600 hover:text-primary-900 hover:bg-primary-100 transition-colors"
+          >
+            <Pencil className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onEliminar}
+            aria-label={`Quitar del plantel a ${integrante.firstName} ${integrante.lastName}`}
+            className="p-2 rounded-lg text-destructive-600 hover:text-destructive-700 hover:bg-destructive-50 transition-colors"
+          >
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
-      <div className="flex items-center gap-1 flex-shrink-0">
-        <button
-          type="button"
-          onClick={onEditar}
-          aria-label={`Editar a ${integrante.firstName} ${integrante.lastName}`}
-          className="p-2 rounded-lg text-primary-600 hover:text-primary-900 hover:bg-primary-100 transition-colors"
-        >
-          <Pencil className="w-4 h-4" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={onEliminar}
-          aria-label={`Quitar del plantel a ${integrante.firstName} ${integrante.lastName}`}
-          className="p-2 rounded-lg text-destructive-600 hover:text-destructive-700 hover:bg-destructive-50 transition-colors"
-        >
-          <Trash2 className="w-4 h-4" aria-hidden="true" />
-        </button>
+      {/* DNI: obligatorio. Se sube acá, antes de confirmar el plantel. */}
+      <div className="border-t border-primary-100 px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p
+            className={cn(
+              'flex items-center gap-1.5 text-xs font-bold',
+              dniListo ? 'text-secondary-700' : 'text-warning-800',
+            )}
+          >
+            {dniListo ? (
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            {dniListo
+              ? 'DNI cargado (frente y dorso)'
+              : describeSidesNotReady(integrante.dniFiles, now)}
+          </p>
+          <button
+            type="button"
+            aria-expanded={dniAbierto}
+            aria-controls={panelId}
+            onClick={() => setDniAbierto((abierto) => !abierto)}
+            className="pointer-coarse:min-h-11 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-primary-700 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          >
+            {dniAbierto ? 'Cerrar' : dniListo ? 'Ver DNI' : 'Cargar DNI'}
+            <span className="sr-only"> de {nombre}</span>
+            <ChevronDown
+              className={cn('w-4 h-4 transition-transform', dniAbierto && 'rotate-180')}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+        {/* Se monta al abrir: 16 integrantes no piden 32 uploaders de entrada. */}
+        <div id={panelId} hidden={!dniAbierto} className="pt-2 pb-1">
+          {dniAbierto && (
+            <DniUploadSection
+              value={integrante.dniFiles}
+              onSideChange={onDniSideChange}
+              contextLabel={`de ${nombre}`}
+              headingLevel={4}
+            />
+          )}
+        </div>
       </div>
     </li>
   );
@@ -212,6 +305,7 @@ export function StepRoster({ wizard }: { wizard: TeamInscriptionWizard }) {
           requeridoTitulares={plantelRequerido.titulares}
           requeridoSuplentes={plantelRequerido.maxSuplentes}
         />
+        <ContadorDni total={wizard.integrantes.length} sinDni={wizard.sinDni} />
       </div>
 
       {wizard.borradorRestaurado && (
@@ -316,7 +410,10 @@ export function StepRoster({ wizard }: { wizard: TeamInscriptionWizard }) {
               placeholder="Ej: Escuela N° 12 Clorinda"
               value={wizard.equipo.teamName}
               onChange={(e) =>
-                wizard.setEquipo((actual) => ({ ...actual, teamName: e.target.value }))
+                wizard.setEquipo((actual) => ({
+                  ...actual,
+                  teamName: e.target.value,
+                }))
               }
               className="w-full px-3 py-2 rounded-xl border border-primary-200 text-primary-900 placeholder:text-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-500 text-sm font-medium"
             />
@@ -352,7 +449,10 @@ export function StepRoster({ wizard }: { wizard: TeamInscriptionWizard }) {
               placeholder="Ej: Clorinda"
               value={wizard.equipo.locality}
               onChange={(e) =>
-                wizard.setEquipo((actual) => ({ ...actual, locality: e.target.value }))
+                wizard.setEquipo((actual) => ({
+                  ...actual,
+                  locality: e.target.value,
+                }))
               }
               className="w-full px-3 py-2 rounded-xl border border-primary-200 text-primary-900 placeholder:text-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-500 text-sm font-medium"
             />
@@ -382,6 +482,9 @@ export function StepRoster({ wizard }: { wizard: TeamInscriptionWizard }) {
                 enEdicion={wizard.editandoId === integrante.id}
                 onEditar={() => wizard.iniciarEdicion(integrante.id)}
                 onEliminar={() => wizard.eliminarIntegrante(integrante.id)}
+                onDniSideChange={(side, file) =>
+                  wizard.cambiarDniIntegrante(integrante.id, side, file)
+                }
               />
             ))}
           </ul>
@@ -420,7 +523,7 @@ export function StepRoster({ wizard }: { wizard: TeamInscriptionWizard }) {
         <button
           type="button"
           onClick={wizard.irAConfirmacion}
-          disabled={!wizard.completo}
+          disabled={!wizard.completo || !wizard.dniCompleto}
           className="inline-flex items-center gap-2 px-7 py-3 rounded-xl text-sm font-bold text-white bg-primary-800 hover:bg-primary-900 disabled:opacity-50 disabled:cursor-not-allowed shadow-md transition-colors duration-120"
         >
           Revisar el plantel

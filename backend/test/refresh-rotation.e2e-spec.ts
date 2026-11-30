@@ -1,5 +1,11 @@
 // ===========================================
-// E2E — Rotación atómica del refresh token (R04)
+// E2E — Rotación atómica del refresh token (R04) y gracia ante repeticiones
+// benignas del mismo token (bug "me desloguea al recargar varias veces")
+//
+// Con la gracia (`refresh-grace.ts`), repetir el MISMO token dentro de 30 s y
+// con el mismo User-Agent devuelve el sucesor ya emitido; lo que sigue
+// detectando reuso es un token viejo desde otro cliente (User-Agent distinto),
+// tras otra rotación o tras un logout. Los tests de reuso usan `OTRO_CLIENTE`.
 //
 // La secuencia vieja era `findUnique` → `argon2.verify` → `update`: tres pasos
 // sin atomicidad. Y la ventana entre el primero y el último no es despreciable,
@@ -47,6 +53,8 @@ import { AuditAction } from '../src/common/constants';
 
 const API_PREFIX = 'api/v1';
 const PASSWORD = 'Un-Password-Valido-123';
+/** Un cliente distinto del titular: la gracia no se le aplica. */
+const OTRO_CLIENTE = 'cliente-ajeno/1.0';
 
 const CONFIG: Record<string, unknown> = {
   'app.nodeEnv': 'test',
@@ -72,6 +80,10 @@ function readRefreshCookie(res: request.Response): string | undefined {
   const raw = res.headers['set-cookie'] as unknown as string[] | undefined;
   return raw?.find((cookie) => cookie.startsWith(`${REFRESH_TOKEN_COOKIE}=`));
 }
+
+/** Sólo `nombre=valor`: el atributo `Expires` cambia con el segundo. */
+const valorDe = (res: request.Response): string | undefined =>
+  readRefreshCookie(res)?.split(';')[0];
 
 describe('Rotación atómica del refresh token (e2e)', () => {
   let app: INestApplication<App>;
@@ -167,22 +179,24 @@ describe('Rotación atómica del refresh token (e2e)', () => {
       .post(`/${API_PREFIX}/auth/login`)
       .send({ email: USER.email, password: PASSWORD });
 
-  const refresh = (cookie: string) =>
-    request(app.getHttpServer())
+  const refresh = (cookie: string, userAgent?: string) => {
+    const req = request(app.getHttpServer())
       .post(`/${API_PREFIX}/auth/refresh`)
       .set('Cookie', cookie);
+    return userAgent ? req.set('User-Agent', userAgent) : req;
+  };
 
   /** El interceptor/AuditService no se esperan: hay que dejar correr la cola. */
   const flush = () =>
     new Promise((resolve) => setImmediate(resolve as () => void));
 
   // -------------------------------------------------
-  // El DoD: N concurrentes, un solo ganador
+  // Repeticiones benignas: la misma respuesta, sin revocar
   // -------------------------------------------------
   describe.each([2, 3, 5])(
-    '%i refresh concurrentes con el mismo token',
+    '%i refresh concurrentes con el mismo token (pestañas / StrictMode)',
     (n) => {
-      it('exactamente uno responde 200 y el resto es rechazado', async () => {
+      it('todos responden 200 con el MISMO sucesor y la sesión sigue viva', async () => {
         const cookie = readRefreshCookie(await login().expect(200)) as string;
         prisma.auditLog.create.mockClear();
 
@@ -191,42 +205,105 @@ describe('Rotación atómica del refresh token (e2e)', () => {
         );
         await flush();
 
-        const ok = respuestas.filter((r) => r.status === 200);
-        const rechazados = respuestas.filter((r) => r.status !== 200);
-
-        expect(ok).toHaveLength(1);
-        expect(rechazados).toHaveLength(n - 1);
-        // No 200 es el criterio real; 403 es el contrato vigente del módulo.
-        for (const r of rechazados) {
-          expect(r.status).toBe(403);
-        }
+        for (const r of respuestas) expect(r.status).toBe(200);
+        const cookies = new Set(respuestas.map((r) => valorDe(r)));
+        expect(cookies.size).toBe(1);
+        expect(filasDe(AuditAction.REFRESH_TOKEN_REUSE)).toHaveLength(0);
+        expect(USER.refreshToken).not.toBeNull();
       });
 
-      it('deja UNA sola fila REFRESH_TOKEN_REUSE, no una por perdedor', async () => {
+      it('rota UNA sola vez en la base', async () => {
         const cookie = readRefreshCookie(await login().expect(200)) as string;
-        prisma.auditLog.create.mockClear();
+        prisma.user.updateMany.mockClear();
 
         await Promise.all(Array.from({ length: n }, () => refresh(cookie)));
-        await flush();
 
-        // Un incidente, una fila. Si cada perdedor auditara, tres pestañas
-        // refrescando a la vez producirían dos filas del mismo evento y el
-        // conteo dejaría de significar algo.
-        expect(filasDe(AuditAction.REFRESH_TOKEN_REUSE)).toHaveLength(1);
+        expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
       });
 
-      it('ante reuso confirmado no sobrevive ninguna sesión, ni la del ganador', async () => {
+      it('el sucesor compartido sirve para el refresh siguiente', async () => {
         const cookie = readRefreshCookie(await login().expect(200)) as string;
+        const rs = await Promise.all(
+          Array.from({ length: n }, () => refresh(cookie)),
+        );
+        const sucesor = readRefreshCookie(rs[0]) as string;
 
-        await Promise.all(Array.from({ length: n }, () => refresh(cookie)));
-        await flush();
-
-        // El ganador rotó legítimamente, pero no hay forma de saber cuál de los N
-        // portadores era el titular: se revoca todo y se vuelve a loguear.
-        expect(USER.refreshToken).toBeNull();
+        await refresh(sucesor).expect(200);
       });
     },
   );
+
+  describe('Recarga rápida: el navegador no vio el Set-Cookie', () => {
+    it('repetir el token ya consumido devuelve el mismo sucesor (200), no revoca', async () => {
+      // Reproduce el bug reportado: el servidor rotó, el XHR se abortó con la
+      // recarga y el navegador sigue con la cookie vieja.
+      const viejo = readRefreshCookie(await login().expect(200)) as string;
+      const primero = await refresh(viejo).expect(200);
+      await flush();
+      prisma.auditLog.create.mockClear();
+
+      const repetido = await refresh(viejo).expect(200);
+      await flush();
+
+      expect(valorDe(repetido)).toBe(valorDe(primero));
+      expect(repetido.body.accessToken).toEqual(expect.any(String));
+      expect(filasDe(AuditAction.REFRESH_TOKEN_REUSE)).toHaveLength(0);
+      expect(USER.refreshToken).not.toBeNull();
+    });
+
+    it('10 recargas seguidas con la cookie vieja no cierran la sesión', async () => {
+      const viejo = readRefreshCookie(await login().expect(200)) as string;
+      for (let i = 0; i < 10; i++) {
+        await refresh(viejo).expect(200);
+      }
+      await flush();
+      expect(filasDe(AuditAction.REFRESH_TOKEN_REUSE)).toHaveLength(0);
+      expect(USER.refreshToken).not.toBeNull();
+    });
+  });
+
+  // -------------------------------------------------
+  // El reuso real se sigue detectando
+  // -------------------------------------------------
+  describe('Reuso genuino', () => {
+    it('token viejo desde OTRO cliente: 403 y se revoca toda la sesión', async () => {
+      const cookie = readRefreshCookie(await login().expect(200)) as string;
+      await refresh(cookie).expect(200);
+      await flush();
+      prisma.auditLog.create.mockClear();
+
+      await refresh(cookie, OTRO_CLIENTE).expect(403);
+      await flush();
+
+      expect(filasDe(AuditAction.REFRESH_TOKEN_REUSE)).toHaveLength(1);
+      expect(USER.refreshToken).toBeNull();
+    });
+
+    it('token de dos rotaciones atrás: su sucesor ya rotó, 403 y revocación', async () => {
+      const c0 = readRefreshCookie(await login().expect(200)) as string;
+      const c1 = readRefreshCookie(await refresh(c0).expect(200)) as string;
+      await refresh(c1).expect(200);
+      await flush();
+
+      await refresh(c0).expect(403);
+      await flush();
+      expect(USER.refreshToken).toBeNull();
+    });
+
+    it('después de un logout el token viejo no resucita la sesión', async () => {
+      const cookie = readRefreshCookie(await login().expect(200)) as string;
+      const rotado = await refresh(cookie).expect(200);
+      const access = rotado.body.accessToken as string;
+
+      await request(app.getHttpServer())
+        .post(`/${API_PREFIX}/auth/logout`)
+        .set('Authorization', `Bearer ${access}`)
+        .expect(200);
+
+      await refresh(cookie).expect(403);
+      expect(USER.refreshToken).toBeNull();
+    });
+  });
 
   // -------------------------------------------------
   // Lo que NO debe romperse
@@ -246,13 +323,12 @@ describe('Rotación atómica del refresh token (e2e)', () => {
       expect(filasDe(AuditAction.REFRESH_TOKEN_REUSE)).toHaveLength(0);
     });
 
-    it('el token viejo deja de servir después de rotar', async () => {
+    it('el token viejo deja de servir para otro cliente después de rotar', async () => {
       const viejo = readRefreshCookie(await login().expect(200)) as string;
 
       await refresh(viejo).expect(200);
-      // Reusar el anterior es el caso clásico de robo: token válido en su
-      // firma, pero que ya no es el vigente.
-      await refresh(viejo).expect(403);
+      // Reusar el anterior desde otro cliente es el caso clásico de robo.
+      await refresh(viejo, OTRO_CLIENTE).expect(403);
 
       await flush();
       expect(

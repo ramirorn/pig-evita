@@ -1,12 +1,14 @@
 // ===========================================
 // ReportFiltersPanel — barra de filtros global de la exportación
 // ===========================================
+import { useMemo } from 'react';
 import { Filter, RotateCcw } from 'lucide-react';
+import type { ReportFilterOptions } from '@/api/reports.api';
 import type { Category, Discipline } from '@/types';
 import { hasActiveReportFilters, type ReportFilters } from './reportFilters';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import {
   Select,
   SelectContent,
@@ -32,7 +34,15 @@ interface ReportFiltersPanelProps {
    * ampliar nada: pedir otro departamento devuelve un archivo vacío.
    */
   mostrarFiltroDepartamento: boolean;
+  /**
+   * Departamentos y localidades que existen en los datos (`GET /reports/filters`).
+   * Mientras llegan, las listas quedan vacías: no se puede escribir un valor libre.
+   */
+  opcionesTerritorio?: ReportFilterOptions;
+  cargandoTerritorio?: boolean;
 }
+
+const normalizar = (texto: string) => texto.trim().toLocaleLowerCase('es');
 
 export function ReportFiltersPanel({
   filters,
@@ -41,8 +51,46 @@ export function ReportFiltersPanel({
   disciplines,
   categories,
   mostrarFiltroDepartamento,
+  opcionesTerritorio,
+  cargandoTerritorio = false,
 }: ReportFiltersPanelProps) {
   const hasActiveFilters = hasActiveReportFilters(filters);
+
+  const opcionesDepartamento = useMemo<ComboboxOption[]>(
+    () => (opcionesTerritorio?.departments ?? []).map((d) => ({ value: d, label: d })),
+    [opcionesTerritorio],
+  );
+
+  // Las localidades se acotan al departamento elegido; sin departamento se
+  // ofrecen todas, con el departamento al costado cuando hace falta distinguir.
+  const opcionesLocalidad = useMemo<ComboboxOption[]>(() => {
+    const todas = opcionesTerritorio?.localities ?? [];
+    const delDepartamento = filters.department
+      ? todas.filter((l) => normalizar(l.department) === normalizar(filters.department))
+      : todas;
+    const porNombre = new Map<string, ComboboxOption & { departamentos: Set<string> }>();
+    for (const l of delDepartamento) {
+      const existente = porNombre.get(l.name);
+      if (existente) existente.departamentos.add(l.department);
+      else porNombre.set(l.name, { value: l.name, label: l.name, departamentos: new Set([l.department]) });
+    }
+    return [...porNombre.values()].map(({ departamentos, ...opcion }) => ({
+      ...opcion,
+      hint: !filters.department && departamentos.size === 1 ? [...departamentos][0] : undefined,
+    }));
+  }, [opcionesTerritorio, filters.department]);
+
+  const cambiarDepartamento = (department: string) => {
+    // Si la localidad elegida no existe en el nuevo departamento, se descarta.
+    const sigueValida =
+      !department ||
+      !filters.locality ||
+      (opcionesTerritorio?.localities ?? []).some(
+        (l) =>
+          l.name === filters.locality && normalizar(l.department) === normalizar(department),
+      );
+    onChange({ department, ...(sigueValida ? {} : { locality: '' }) });
+  };
 
   return (
     <div className="card p-5 space-y-4 bg-white border border-primary-100 shadow-sm">
@@ -117,23 +165,35 @@ export function ReportFiltersPanel({
 
         {mostrarFiltroDepartamento && (
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-primary-700">Departamento</label>
-            <Input
-              placeholder="Ej. Formosa, Pilcomayo..."
+            <label htmlFor="reporte-departamento" className="text-xs font-medium text-primary-700">
+              Departamento
+            </label>
+            <Combobox
+              id="reporte-departamento"
               value={filters.department}
-              onChange={(e) => onChange({ department: e.target.value })}
-              className="bg-white"
+              onValueChange={cambiarDepartamento}
+              options={opcionesDepartamento}
+              placeholder={cargandoTerritorio ? 'Cargando departamentos…' : 'Todos los departamentos'}
+              emptyOptionLabel="Todos los departamentos"
+              emptyText="No hay departamentos que coincidan."
+              disabled={cargandoTerritorio}
             />
           </div>
         )}
 
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-primary-700">Localidad</label>
-          <Input
-            placeholder="Ej. Clorinda, Pirané..."
+          <label htmlFor="reporte-localidad" className="text-xs font-medium text-primary-700">
+            Localidad
+          </label>
+          <Combobox
+            id="reporte-localidad"
             value={filters.locality}
-            onChange={(e) => onChange({ locality: e.target.value })}
-            className="bg-white"
+            onValueChange={(locality) => onChange({ locality })}
+            options={opcionesLocalidad}
+            placeholder={cargandoTerritorio ? 'Cargando localidades…' : 'Todas las localidades'}
+            emptyOptionLabel="Todas las localidades"
+            emptyText="No hay localidades que coincidan."
+            disabled={cargandoTerritorio}
           />
         </div>
       </div>

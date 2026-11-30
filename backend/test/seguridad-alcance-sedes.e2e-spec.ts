@@ -86,6 +86,7 @@ describe('Sedes — alcance territorial de escritura (e2e)', () => {
           return Promise.resolve(s);
         }),
       },
+      calendarEvent: { count: jest.fn(() => Promise.resolve(0)) },
     };
 
     const moduleFixture: TestingModule = await Test.createTestingModule({

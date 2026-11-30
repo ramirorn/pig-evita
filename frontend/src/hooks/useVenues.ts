@@ -14,6 +14,22 @@ import { STALE_TIME } from '@/lib/queryClient';
 import { fetchAllPages } from '@/lib/fetchAllPages';
 import { getFriendlyError } from '@/lib/utils';
 import { toast } from 'sonner';
+import { COMPETITION_KEYS } from '@/hooks/useCompetitions';
+import { CALENDAR_KEYS } from '@/hooks/useCalendar';
+import { RESULT_KEYS } from '@/hooks/useResults';
+
+/**
+ * Qué más muestra datos de una sede además de `VENUE_KEYS`: los partidos de las
+ * competencias y de los resultados (nombre y localidad de la sede, chip de
+ * localidad) y el calendario (eventos que apuntan a la sede por `venueId`).
+ * Sin esto, renombrar, desactivar o cambiar la foto de una sede dejaba el resto
+ * de las pantallas con la copia vieja hasta que venciera su `staleTime`.
+ */
+function invalidateVenueDependents(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: COMPETITION_KEYS.all });
+  void queryClient.invalidateQueries({ queryKey: RESULT_KEYS.all });
+  void queryClient.invalidateQueries({ queryKey: CALENDAR_KEYS.all });
+}
 
 export const VENUE_KEYS = {
   all: ['venues'] as const,
@@ -86,6 +102,7 @@ export function useUpdateVenue() {
       toast.success('Sede actualizada exitosamente');
       queryClient.invalidateQueries({ queryKey: VENUE_KEYS.lists() });
       queryClient.invalidateQueries({ queryKey: VENUE_KEYS.detail(variables.id) });
+      invalidateVenueDependents(queryClient);
     },
     onError: (error: unknown) => {
       toast.error(getFriendlyError(error, 'Error al actualizar la sede'));
@@ -101,6 +118,7 @@ export function useDeleteVenue() {
     onSuccess: () => {
       toast.success('Sede eliminada exitosamente');
       queryClient.invalidateQueries({ queryKey: VENUE_KEYS.lists() });
+      invalidateVenueDependents(queryClient);
     },
     onError: (error: unknown) => {
       toast.error(getFriendlyError(error, 'Error al eliminar la sede'));
@@ -116,6 +134,7 @@ export function useDeleteVenue() {
 function syncVenue(queryClient: ReturnType<typeof useQueryClient>, venue: Venue) {
   queryClient.setQueryData(VENUE_KEYS.detail(venue.id), venue);
   void queryClient.invalidateQueries({ queryKey: VENUE_KEYS.lists() });
+  invalidateVenueDependents(queryClient);
 }
 
 /**

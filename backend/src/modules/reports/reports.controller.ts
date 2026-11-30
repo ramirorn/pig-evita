@@ -169,6 +169,18 @@ export class ReportsController {
     return format === 'xlsx' || format === 'excel';
   }
 
+  @Get('filters')
+  @Roles(...ACCIONES.REPORT_EXPORT)
+  @ApiOperation({
+    summary:
+      'Departamentos y localidades presentes en los datos (para los filtros de exportación)',
+  })
+  async opcionesDeFiltros(@CurrentUser() actor: JwtPayload) {
+    return this.reportsService.opcionesDeFiltros(
+      await this.scope.alcanceDe(actor),
+    );
+  }
+
   @Get('participants')
   @Audit({ ...AUDITORIA_EXPORTACION, entity: 'participants' })
   @Roles(...ACCIONES.REPORT_EXPORT)

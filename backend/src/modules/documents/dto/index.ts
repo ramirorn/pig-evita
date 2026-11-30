@@ -1,1 +1,5 @@
-export { UploadDocumentDto, ReviewDocumentDto } from './documents.dto';
+export {
+  UploadDocumentDto,
+  ReviewDocumentDto,
+  StageDocumentDto,
+} from './documents.dto';

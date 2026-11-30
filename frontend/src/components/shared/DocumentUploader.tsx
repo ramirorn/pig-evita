@@ -50,6 +50,11 @@ interface DocumentUploaderProps {
    * `src` ya tiene que venir saneada por quien la pasa.
    */
   currentImage?: { src: string; alt: string } | null;
+  /**
+   * Archivo ya cargado que todavía no es un documento del servidor (el DNI que
+   * se sube antes de inscribir): se muestra como vigente, sin estado de revisión.
+   */
+  loaded?: { name: string; size: number } | null;
   /** Acciones extra junto a "Reemplazar" sobre lo vigente (p. ej. "Quitar foto"). */
   currentActions?: ReactNode;
   /** Ofrecer "Sacar foto" (cámara trasera) en pantallas táctiles. */
@@ -67,6 +72,7 @@ export function DocumentUploader({
   contextLabel,
   current,
   currentImage,
+  loaded,
   currentActions,
   allowCamera = true,
   rules = DOCUMENT_UPLOADER_RULES,
@@ -111,7 +117,7 @@ export function DocumentUploader({
 
   // Qué se ve: lo recién elegido manda; si no hay nada elegido, lo que ya está
   // en el servidor (salvo que se haya pedido reemplazarlo).
-  const hasCurrent = Boolean(current || currentImage);
+  const hasCurrent = Boolean(current || currentImage || loaded);
   const showDropzone = !selection && (replacing || (!hasCurrent && phase.name !== 'done'));
   const showCurrent = !selection && !showDropzone;
 
@@ -184,6 +190,20 @@ export function DocumentUploader({
             <CheckCircle2 className="w-4 h-4 shrink-0 text-secondary-600" aria-hidden="true" />
             <span className="truncate font-medium text-primary-800">{current.originalName}</span>
             <span className="shrink-0 text-xs text-primary-500">{formatFileSize(current.fileSize)}</span>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={() => setReplacing(true)}>
+            <RefreshCw aria-hidden="true" />
+            Reemplazar
+          </Button>
+        </div>
+      )}
+
+      {showCurrent && !current && loaded && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 min-w-0 text-sm">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-secondary-600" aria-hidden="true" />
+            <span className="truncate font-medium text-primary-800">{loaded.name}</span>
+            <span className="shrink-0 text-xs text-primary-500">{formatFileSize(loaded.size)}</span>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={() => setReplacing(true)}>
             <RefreshCw aria-hidden="true" />

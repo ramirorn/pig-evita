@@ -13,7 +13,7 @@ import {
   DOCUMENT_TYPE_LABELS,
   currentDocumentsByType,
   describeMissing,
-  missingFeaturedTypes,
+  missingRequiredTypes,
 } from '@/lib/documents/documentRules';
 
 /**
@@ -27,7 +27,7 @@ export function ParticipantDocumentsCard({ participantId }: { participantId: str
   const { data, isLoading, isError } = useParticipantDocuments(participantId);
   const documentos = useMemo(() => data ?? [], [data]);
   const vigentes = useMemo(() => [...currentDocumentsByType(documentos).values()], [documentos]);
-  const faltan = describeMissing(missingFeaturedTypes(documentos));
+  const faltan = describeMissing(missingRequiredTypes(documentos));
 
   return (
     <div className="card">

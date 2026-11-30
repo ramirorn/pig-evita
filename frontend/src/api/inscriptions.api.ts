@@ -39,6 +39,9 @@ export interface CreateInscriptionPayload {
   // Inscription data
   categoryId: string;
   teamId?: string;
+  // DNI subido antes por POST /documents/staging (obligatorio)
+  dniFrenteToken?: string;
+  dniDorsoToken?: string;
 }
 
 /** Un integrante dentro del alta de plantel completo. */
@@ -57,6 +60,9 @@ export interface TeamInscriptionMemberPayload {
   position?: string;
   shirtNumber?: number;
   isCaptain?: boolean;
+  // DNI subido antes por POST /documents/staging (obligatorio)
+  dniFrenteToken?: string;
+  dniDorsoToken?: string;
 }
 
 /**

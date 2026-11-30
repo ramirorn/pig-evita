@@ -19,6 +19,17 @@ import {
   type AccessDeniedRecorder,
   isAuthRoute,
 } from '../security/access-denied';
+import {
+  erroresDeCampo,
+  esErrorConocidoDePrisma,
+  mensajePorStatus,
+  mensajeSeguro,
+  traducirErrorDePrisma,
+} from './mensajes-error';
+import {
+  type ErrorDeCampo,
+  resumenDeErrores,
+} from '../pipes/mensajes-validacion';
 
 /**
  * Errores de Prisma que significan "la base no está disponible", no un bug:
@@ -67,7 +78,7 @@ interface ErrorResponse {
   success: false;
   statusCode: number;
   message: string;
-  errors?: string[] | Record<string, string[]>;
+  errors?: ErrorDeCampo[];
   timestamp: string;
   path: string;
 }
@@ -118,22 +129,39 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Error interno del servidor';
-    let errors: string[] | Record<string, string[]> | undefined;
+    let errors: ErrorDeCampo[] | undefined;
 
     if (exception instanceof HttpException) {
       statusCode = exception.getStatus();
       const exceptionResponse = exception.getResponse();
 
       if (typeof exceptionResponse === 'string') {
-        message = exceptionResponse;
+        message = mensajeSeguro(exceptionResponse, statusCode);
       } else if (typeof exceptionResponse === 'object') {
         const resp = exceptionResponse as Record<string, unknown>;
-        message = (resp.message as string) || exception.message;
+        const lista = Array.isArray(resp.errors)
+          ? resp.errors
+          : Array.isArray(resp.message)
+            ? resp.message
+            : null;
 
-        // class-validator returns an array of messages
-        if (Array.isArray(resp.message)) {
-          message = 'Error de validación';
-          errors = resp.message as string[];
+        if (lista) {
+          // Validación: el pipe global manda `errors` por campo; cualquier otro
+          // origen manda un array de textos (en inglés si es class-validator).
+          const detalle = erroresDeCampo(lista);
+          if (detalle.length > 0) {
+            errors = detalle;
+            message =
+              typeof resp.message === 'string' && Array.isArray(resp.errors)
+                ? mensajeSeguro(resp.message, statusCode)
+                : resumenDeErrores(detalle);
+          } else {
+            message = mensajePorStatus(statusCode);
+          }
+        } else {
+          const crudo =
+            typeof resp.message === 'string' ? resp.message : exception.message;
+          message = mensajeSeguro(crudo, statusCode);
         }
       }
     } else if (esErrorDeBodyParser(exception)) {
@@ -153,6 +181,19 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       this.logger.error(`${linea}: la base de datos no está disponible`);
       statusCode = HttpStatus.SERVICE_UNAVAILABLE;
       message = 'La base de datos no está disponible en este momento';
+    } else if (esErrorConocidoDePrisma(exception)) {
+      // Errores esperables de la base (unicidad, FK, no encontrado): se
+      // traducen a un 4xx en castellano sin nombres de tabla ni de columna.
+      // Los códigos sin traducción siguen siendo un 500 genérico.
+      const traducido = traducirErrorDePrisma(exception);
+      const { linea, stack } = resumenParaLog(exception);
+      if (traducido) {
+        this.logger.warn(`${linea}: respondido como ${traducido.status}`);
+        statusCode = traducido.status;
+        message = traducido.message;
+      } else {
+        this.logger.error(linea, stack);
+      }
     } else if (exception instanceof Error) {
       const { linea, stack } = resumenParaLog(exception);
       this.logger.error(linea, stack);

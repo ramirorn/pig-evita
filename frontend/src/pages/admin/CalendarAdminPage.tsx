@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { CalendarDays, Search, Plus } from 'lucide-react';
 import { useCalendarEvents, useDeleteCalendarEvent } from '@/hooks/useCalendar';
 import { useAllDisciplines } from '@/hooks/useDisciplines';
-import { useVenues } from '@/hooks/useVenues';
+import { useAllVenues } from '@/hooks/useVenues';
 import type { CalendarEvent } from '@/types';
 import { CalendarEventForm } from './components/CalendarEventForm';
 import { CalendarEventsTable } from './calendar/CalendarEventsTable';
@@ -32,7 +32,7 @@ export function CalendarAdminPage() {
   // El selector recorre la paginación hasta el final (S06): con el hook
   // paginado ofrecía como mucho 20 opciones y la 21 era inelegible.
   const { data: disciplinesData } = useAllDisciplines();
-  const { data: venuesData } = useVenues();
+  const { data: venuesData } = useAllVenues();
   const deleteMutation = useDeleteCalendarEvent();
 
   // Índices para resolver nombres de disciplina/sede por id.
@@ -47,7 +47,7 @@ export function CalendarAdminPage() {
     [disciplinesData],
   );
   const venuesMap = useMemo(
-    () => new Map((venuesData?.data ?? []).map((v) => [v.id, `${v.name} (${v.locality})`])),
+    () => new Map((venuesData ?? []).map((v) => [v.id, `${v.name} (${v.locality})`])),
     [venuesData],
   );
 

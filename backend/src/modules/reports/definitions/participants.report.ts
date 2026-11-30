@@ -17,6 +17,7 @@ import type {
   EspecificacionReporte,
   ParticipantReportFilters,
 } from '../report.types';
+import { igualSinMayusculas } from '../report-filter-options';
 import { ReportContext, TAMANIO_LOTE } from './report-context';
 
 const HEADERS = [
@@ -39,10 +40,10 @@ export function participantsReport(
 ): EspecificacionReporte {
   const where: Prisma.ParticipantWhereInput = {};
   if (filters?.department) {
-    where.department = { contains: filters.department, mode: 'insensitive' };
+    where.department = igualSinMayusculas(filters.department);
   }
   if (filters?.locality) {
-    where.locality = { contains: filters.locality, mode: 'insensitive' };
+    where.locality = igualSinMayusculas(filters.locality);
   }
   if (filters?.disciplineId || filters?.categoryId) {
     where.inscriptions = {
