@@ -150,6 +150,29 @@ for (const [clave, etiqueta] of Object.entries(AUDIT_FIELD_LABELS)) {
     etiqueta !== clave && etiqueta.trim() !== '',
   );
 }
+// Every DTO field the backend validates can show up in an audit entry's
+// `changes`. Each one must have a Spanish name here, not a humanized English
+// one ("Is captain"). The backend list is pinned by field-labels.spec.ts.
+{
+  const { readFileSync } = await import('node:fs');
+  const fuente = readFileSync(
+    path.join(RAIZ, '..', 'backend', 'src', 'common', 'pipes', 'field-labels.ts'),
+    'utf8',
+  );
+  const clavesBackend = [...fuente.matchAll(/^\s+(\w+): \[/gm)].map((m) => m[1]);
+  const faltan = clavesBackend.filter((clave) => !(clave in AUDIT_FIELD_LABELS));
+  comprobar(
+    'cada campo de los DTO del backend tiene nombre en castellano en la auditoría',
+    clavesBackend.length > 50 && faltan.length === 0,
+    `faltan ${faltan.length}: ${faltan.join(', ')}`,
+  );
+}
+for (const clave of ['reason', 'sessionsRevoked']) {
+  comprobar(
+    `el detalle de seguridad "${clave}" tiene nombre en castellano`,
+    clave in AUDIT_FIELD_LABELS,
+  );
+}
 comprobar(
   'un campo desconocido se muestra legible',
   etiquetaCampo('someNewField') === 'Some new field',
