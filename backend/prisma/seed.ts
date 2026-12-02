@@ -1318,7 +1318,7 @@ async function main() {
     },
     {
       id: '33333333-3333-3333-3333-333333333333',
-      name: 'Club San Martín',
+      name: 'Club Sportivo Gral. San Martín',
       address: 'José María Uriburu 1365',
       department: 'Formosa',
       locality: 'Formosa',

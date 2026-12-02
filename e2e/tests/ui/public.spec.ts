@@ -141,7 +141,7 @@ test.describe('calendario', () => {
 test.describe('sedes', () => {
   test('lista las sedes activas con su dirección', async ({ page }) => {
     await page.goto('/sedes');
-    await expect(page.getByText('Club San Martín').first()).toBeVisible();
+    await expect(page.getByText('Club Sportivo Gral. San Martín').first()).toBeVisible();
     await expect(page.getByText('Polideportivo Policial').first()).toBeVisible();
   });
 });
