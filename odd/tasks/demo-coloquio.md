@@ -13,6 +13,7 @@ Branch: `dev-santi` (nothing pushed). Delivery: work-unit commits, no push until
 - S6 "Mas de 500 respuestas pre-cargadas de la encuesta para la correcta visualizacion de las metricas".
 - S7 "Este script debe eliminar todo lo que ya hay precargado y cargarlo todo completamente nuevo." "El script debe tener un nombre descriptivo que lo diferencie del actual."
 - S8 "El Club San Martin es \"Club Sportivo Gral. San Martin\""
+- S10 User links for "Cómo llegar": Policial (long google.com/maps/place link), Estadio Cincuentenario https://maps.app.goo.gl/Lu6wZoyQKkw7LkGU9, Club Sportivo Gral. San Martín https://maps.app.goo.gl/QtHLtjUQmeVkfty59. Stored per venue (optional `mapsUrl`, Google Maps hosts only), editable from the panel.
 - S9 "El login como super admin ... NO TIENE .trim(), y si el operario ingresa la contrasenia incorrecta con un espacio al principio, le sale error." New passwords are trimmed too, so a stored password never starts or ends with a space (assumption: otherwise the trimmed login would lock such a user out).
 
 ## Tasks
@@ -22,6 +23,7 @@ Branch: `dev-santi` (nothing pushed). Delivery: work-unit commits, no push until
 | T1 | S9 | inline | done (RED 4/5 e2e, 6/11 check; GREEN 36/36, 11/11) | 6e74616 |
 | T2 | S8 | inline | done | 561ff27 |
 | T3 | S1-S7 | inline (one unit; no Writer trigger) | done | 7b2d6fa |
+| T4 | S10 | inline | done (RED 15/25 e2e, check missing module; GREEN 25/25, 24/24) | 2dfa912 |
 
 ## Log
 
@@ -33,3 +35,4 @@ Branch: `dev-santi` (nothing pushed). Delivery: work-unit commits, no push until
 - L6 Browser: /sedes shows "Club Sportivo Gral. San Martín" and each photo on its venue; /noticias shows the official notes with their photos (12/12 images load); /mapa 1.290 atletas, 34 localidades; /disciplinas 9 with icons; /encuesta open to answer.
 - L7 Suites: backend lint, jest 398/398, e2e 1121/1121; frontend lint, build, check:all 18/18.
 - L8 Independent verifier (Risk item 2, login): PASS S1-S9, no blockers. Advisories: a password saved with edge spaces before this change no longer logs in (accepted assumption in S9); if the seed fails after the TRUNCATE the base stays empty until it runs again; 2 base-seed participants have no inscription.
+- L9 2026-12-02 user request (verbatim): "Ok, ahora necesito que corrigas los links directos a las ubicaciones a Google Maps" with the three links. "Cómo llegar" built an address search; now each venue stores its link (nullable `maps_url`, migration 20261202120000). Both short links resolve (302) to the right Google Maps place. Colloquium seed rerun (exit 0, same counts); /sedes opens each venue's exact link in a new tab with noopener. Suites: backend lint, jest 398/398, e2e 1137/1137; frontend lint, build, check:all 19/19. Not seen in the browser: the new panel form field (needs the user's login); covered by check:venue-maps.
