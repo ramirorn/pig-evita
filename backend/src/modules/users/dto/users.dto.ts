@@ -16,7 +16,7 @@ import {
   IsBoolean,
   MinLength,
 } from 'class-validator';
-import { ToBoolean } from '../../../common/transformers';
+import { ToBoolean, Trim } from '../../../common/transformers';
 import { Role } from '../../../common/constants';
 import { PaginationQueryDto, SortableBy } from '../../../common/dto';
 import {
@@ -35,6 +35,9 @@ export class CreateUserDto {
   email: string;
 
   @ApiProperty({ description: 'Contraseña', minLength: MINIMO_CONTRASENA })
+  // Trimmed like the login password (auth.dto.ts): a password saved with a
+  // space at an edge could never be typed back once login trims it.
+  @Trim()
   @IsString()
   @IsNotEmpty({ message: 'La contraseña es obligatoria' })
   @MinLength(MINIMO_CONTRASENA, { message: MENSAJE_LARGO_CONTRASENA })
@@ -74,6 +77,7 @@ export class UpdateUserDto extends PartialType(
     minLength: MINIMO_CONTRASENA,
   })
   @IsOptional()
+  @Trim()
   @IsString()
   @MinLength(MINIMO_CONTRASENA, { message: MENSAJE_LARGO_CONTRASENA })
   @ContrasenaNoComun()

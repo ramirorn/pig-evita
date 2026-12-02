@@ -15,8 +15,11 @@ const MINIMO_CONTRASENA_NUEVA = 12;
 
 export const createUserSchema = z.object({
   email: emailObligatorio(),
+  // Without the edge spaces: the login trims them, so a password saved with
+  // one could never be typed back.
   password: z
     .string()
+    .trim()
     .min(MINIMO_CONTRASENA_NUEVA, `La contraseña debe tener al menos ${MINIMO_CONTRASENA_NUEVA} caracteres`)
     .max(MAX_PASSWORD, `La contraseña no puede superar los ${MAX_PASSWORD} caracteres`),
   firstName: textoObligatorio(2, MAX_NOMBRE_PERSONA, 'El nombre es obligatorio', 'El nombre'),
@@ -33,6 +36,7 @@ export const updateUserSchema = z.object({
   // En edición el campo vacío significa "no cambiar la contraseña".
   password: z
     .string()
+    .trim()
     .refine(
       (val) => !val || (val.length >= MINIMO_CONTRASENA_NUEVA && val.length <= MAX_PASSWORD),
       { message: `La nueva contraseña debe tener entre ${MINIMO_CONTRASENA_NUEVA} y ${MAX_PASSWORD} caracteres` },

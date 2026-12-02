@@ -478,6 +478,40 @@ describe('Sesión y autenticación — unidad A del relevamiento OWASP 2025 (e2e
   });
 
   // -------------------------------------------------
+  // Spaces around the email and the password
+  // -------------------------------------------------
+  describe('espacios al principio o al final del email y la contraseña', () => {
+    it('la contraseña correcta con espacios alrededor entra', async () => {
+      await login(EMAILS.delegado, ` ${PW_VIEJA}`).expect(200);
+      await login(EMAILS.delegado, `${PW_VIEJA}  `).expect(200);
+    });
+
+    it('el email con espacios alrededor entra', async () => {
+      await login(`  ${EMAILS.delegado} `, PW_VIEJA).expect(200);
+    });
+
+    it('una contraseña nueva se guarda sin los espacios de los bordes', async () => {
+      const admin = await sesion(EMAILS.admin);
+      await patchUsuario(admin.access, IDS.delegado, {
+        password: `  ${PW_NUEVA} `,
+      }).expect(200);
+
+      await login(EMAILS.delegado, PW_NUEVA).expect(200);
+    });
+
+    it('una contraseña de sólo espacios se rechaza como vacía', async () => {
+      const res = await login(EMAILS.delegado, '          ').expect(400);
+      expect(JSON.stringify(res.body)).toContain(
+        'La contraseña es obligatoria',
+      );
+    });
+
+    it('comportamiento previo: una contraseña incorrecta sigue respondiendo 401', async () => {
+      await login(EMAILS.delegado, ` incorrecta-123 `).expect(401);
+    });
+  });
+
+  // -------------------------------------------------
   // VULN-37
   // -------------------------------------------------
   describe('VULN-37 — login uniforme', () => {
