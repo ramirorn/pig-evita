@@ -21,7 +21,7 @@ Branch: `dev-santi` (nothing pushed). Delivery: work-unit commits, no push until
 |---|---|---|---|---|
 | T1 | S9 | inline | done (RED 4/5 e2e, 6/11 check; GREEN 36/36, 11/11) | 6e74616 |
 | T2 | S8 | inline | done | 561ff27 |
-| T3 | S1-S7 | inline (one unit; no Writer trigger) | done, pending commit | |
+| T3 | S1-S7 | inline (one unit; no Writer trigger) | done | 7b2d6fa |
 
 ## Log
 
@@ -31,3 +31,5 @@ Branch: `dev-santi` (nothing pushed). Delivery: work-unit commits, no push until
 - L4 Finding (not changed, out of scope): the portal sync stores `sourceUrl` as `https://www.formosa.gob.ar/noticia/<id>/0/x`, which now answers 404; `/noticia/<id>/905/x` answers 200. Synced notes link to a dead page. The colloquium seed uses the real article URLs.
 - L5 Seed run on the Docker stack (`npm run db:demo:coloquio -- --yes`, exit 0): 26 tables truncated, 9 disciplines, 22 categories, 3 venues with photo, 12 external news, 1327 participants (1290 count on the map, 34 localities, only the base seed's deliberate "Colonia Aquino" off-map), 64 teams, 540 survey answers on the ACTIVA campaign. A second run (`node dist/prisma/seed-demo-coloquio.js`) gave identical counts and deleted the 3 photos of the first run (no orphans).
 - L6 Browser: /sedes shows "Club Sportivo Gral. San Martín" and each photo on its venue; /noticias shows the official notes with their photos (12/12 images load); /mapa 1.290 atletas, 34 localidades; /disciplinas 9 with icons; /encuesta open to answer.
+- L7 Suites: backend lint, jest 398/398, e2e 1121/1121; frontend lint, build, check:all 18/18.
+- L8 Independent verifier (Risk item 2, login): PASS S1-S9, no blockers. Advisories: a password saved with edge spaces before this change no longer logs in (accepted assumption in S9); if the seed fails after the TRUNCATE the base stays empty until it runs again; 2 base-seed participants have no inscription.
