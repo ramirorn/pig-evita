@@ -13,6 +13,7 @@
   "include": [
     "prisma/seed.ts",
     "prisma/seed-survey-responses.ts",
+    "prisma/seed-demo-coloquio.ts",
     "prisma/sync-admin.ts"
   ]
 }

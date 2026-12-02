@@ -44,6 +44,7 @@ Cada arranque del backend alinea la contraseña del admin con `SEED_ADMIN_PASSWO
 | --- | --- |
 | `npm run db:demo` | Aplica migraciones, corre la seed completa y limpia la caché de estadísticas. Se puede repetir. |
 | `npm run db:demo:reset` | Igual, pero antes **borra toda la base** (pide confirmación; `npm run db:demo:reset -- --yes` no pregunta). |
+| `npm run db:demo:coloquio` | **Semilla del coloquio final.** Reconstruye la imagen, **borra todo** (base completa, usuarios incluidos, y los archivos de MinIO) y carga de nuevo: la seed de arriba más 6 disciplinas y 18 categorías nuevas, las fotos de las sedes, 12 noticias oficiales (formosa.gob.ar y Agenfor, con enlace al original), más de 1000 deportistas en 34 localidades para el mapa y 540 respuestas en la encuesta publicada. Pide escribir `borrar` (`-- --yes` no pregunta). Siempre carga los mismos datos. |
 | `npm run db:studio:docker` | Abre Prisma Studio contra la base de Docker (requiere `npm install` en `backend/`). |
 
 Apagar: `docker compose down` en la raíz (los datos quedan en los volúmenes).

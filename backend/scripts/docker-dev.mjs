@@ -15,6 +15,8 @@
 //   npm run db:demo             Recarga los datos de prueba (idempotente).
 //   npm run db:demo:reset       Vacía la base y la recarga desde cero.
 //                               `npm run db:demo:reset -- --yes` no pregunta.
+//   npm run db:demo:coloquio    Semilla del coloquio final: BORRA base y archivos
+//                               y carga todo de nuevo con más datos.
 //   npm run db:studio:docker    Prisma Studio contra la base de Docker.
 //
 // Sin dependencias: sólo módulos de Node, para que `npm run setup` funcione en
@@ -36,6 +38,7 @@ const DB_USER = 'evita_user';
 const DB_NAME = 'juegos_evita';
 const DEFAULT_ADMIN_EMAIL = 'admin@juegosevita.gob.ar';
 const SEED_JS = 'dist/prisma/seed.js';
+const COLOQUIO_JS = 'dist/prisma/seed-demo-coloquio.js';
 const SYNC_ADMIN_JS = 'dist/prisma/sync-admin.js';
 // Volumen de Postgres del stack (proyecto `pgd-evita` de docker-compose.yml).
 const POSTGRES_VOLUME = 'pgd-evita_postgres_data';
@@ -324,16 +327,19 @@ function migrate() {
   );
 }
 
-function seed() {
-  step('Cargando los datos de prueba (seed completa)');
-  const has = compose(['exec', '-T', 'backend', 'test', '-f', SEED_JS]);
+function seed(
+  script = SEED_JS,
+  titulo = 'Cargando los datos de prueba (seed completa)',
+) {
+  step(titulo);
+  const has = compose(['exec', '-T', 'backend', 'test', '-f', script]);
   if (has.status !== 0) {
     fail(
-      `La imagen del backend no trae ${SEED_JS} (es anterior a este script).\n` +
+      `La imagen del backend no trae ${script} (es anterior a este script).\n` +
         '    Reconstruila con `docker compose up -d --build` en la raíz y repetí.',
     );
   }
-  composeOrFail(['exec', '-T', 'backend', 'node', SEED_JS], 'seed');
+  composeOrFail(['exec', '-T', 'backend', 'node', script], 'seed');
 }
 
 function clearStatsCache() {
@@ -525,6 +531,56 @@ async function cmdDemo({ reset, yes }) {
   console.log(`\n${bold('Listo.')}`);
 }
 
+async function confirmColoquio(yes) {
+  warn(
+    bold(
+      'db:demo:coloquio BORRA TODO: la base de Docker (usuarios, inscripciones, ' +
+        'noticias, auditoría y todo lo cargado a mano) y los archivos subidos a MinIO.',
+    ),
+  );
+  info(
+    'Después queda sólo el admin del .env: los demás usuarios hay que crearlos de nuevo.',
+  );
+  if (yes) {
+    info('--yes: se omite la confirmación.');
+    return;
+  }
+  if (!process.stdin.isTTY) {
+    fail(
+      'Sin terminal interactiva: confirmá con `npm run db:demo:coloquio -- --yes`.',
+    );
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = (await rl.question('    Escribí "borrar" para continuar: '))
+    .trim()
+    .toLowerCase();
+  rl.close();
+  if (answer !== 'borrar') fail('Cancelado: no se borró nada.');
+}
+
+async function cmdColoquio({ yes }) {
+  assertDocker();
+  const env = readRootEnv();
+  await confirmColoquio(yes);
+
+  // Con --build: la semilla y las fotos de las sedes viajan dentro de la
+  // imagen, así que hay que construirla con el código de este checkout.
+  step('Construyendo y levantando el stack');
+  stackUp({ build: true });
+
+  migrate();
+  seed(
+    COLOQUIO_JS,
+    'Cargando la semilla del coloquio (borra todo y carga de nuevo)',
+  );
+  clearStatsCache();
+  printSummary(env);
+  warn(
+    'Las sesiones abiertas se cerraron: volvé a iniciar sesión en el panel.',
+  );
+  console.log(`\n${bold('Listo.')}`);
+}
+
 async function cmdCredenciales() {
   const env = readRootEnv();
   const email = env.SEED_ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL;
@@ -641,6 +697,7 @@ const USAGE = `Uso: node scripts/docker-dev.mjs <comando>
   credenciales          muestra usuario y contraseña del panel y comprueba que la base la acepte
   admin-sync            alinea la contraseña del admin con el .env
   demo [--reset] [--yes]  recarga los datos de prueba (--reset vacía la base antes)
+  coloquio [--yes]      semilla del coloquio final: borra base y archivos y carga todo de nuevo
   studio [args]         Prisma Studio contra la base de Docker`;
 
 async function main() {
@@ -661,6 +718,8 @@ async function main() {
         reset: flags.has('--reset'),
         yes: flags.has('--yes') || flags.has('-y'),
       });
+    case 'coloquio':
+      return cmdColoquio({ yes: flags.has('--yes') || flags.has('-y') });
     case 'studio':
       return cmdStudio(rest);
     default:

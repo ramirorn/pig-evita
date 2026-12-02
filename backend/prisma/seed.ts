@@ -31,12 +31,12 @@ const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
 });
 const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+export const prisma = new PrismaClient({ adapter });
 
 /**
  * Catálogo de departamentos y localidades de la Provincia de Formosa.
  */
-const FORMOSA_GEOGRAPHY: Record<string, string[]> = {
+export const FORMOSA_GEOGRAPHY: Record<string, string[]> = {
   Formosa: [
     'Formosa',
     'Gran Guardia',
@@ -451,7 +451,7 @@ const MAPA_EQUIPOS: Array<{
   },
 ];
 
-const MAPA_NOMBRES_F = [
+export const MAPA_NOMBRES_F = [
   'Valentina',
   'Martina',
   'Catalina',
@@ -481,7 +481,7 @@ const MAPA_NOMBRES_F = [
   'Luana',
   'Malena',
 ];
-const MAPA_NOMBRES_M = [
+export const MAPA_NOMBRES_M = [
   'Thiago',
   'Benicio',
   'Felipe',
@@ -505,7 +505,7 @@ const MAPA_NOMBRES_M = [
   'Luca',
   'Jeremías',
 ];
-const MAPA_APELLIDOS = [
+export const MAPA_APELLIDOS = [
   'Ledesma',
   'Ayala',
   'Galeano',
@@ -537,7 +537,7 @@ const MAPA_APELLIDOS = [
 ];
 
 /** mulberry32: chico, rápido y con semilla. Suficiente para datos de prueba. */
-function crearAzar(semilla: number) {
+export function crearAzar(semilla: number) {
   let estado = semilla >>> 0;
   const siguiente = () => {
     estado = (estado + 0x6d2b79f5) >>> 0;
@@ -554,14 +554,14 @@ function crearAzar(semilla: number) {
       lista[Math.floor(siguiente() * lista.length)],
   };
 }
-type Azar = ReturnType<typeof crearAzar>;
+export type Azar = ReturnType<typeof crearAzar>;
 
 /**
  * Fecha de nacimiento para que la edad cumplida hoy caiga en `edad` o
  * `edad - 1` (nace entre enero y junio). Se calcula contra el año en curso para
  * que las categorías sigan validando aunque la seed se corra el año que viene.
  */
-function nacimientoParaEdad(azar: Azar, edad: number): Date {
+export function nacimientoParaEdad(azar: Azar, edad: number): Date {
   const anio = new Date().getFullYear() - edad;
   return new Date(Date.UTC(anio, azar.entero(0, 5), azar.entero(1, 28)));
 }
@@ -1065,7 +1065,7 @@ async function sembrarDatosDelMapa(venueIds: {
   );
 }
 
-async function main() {
+export async function main() {
   // VULN-14: esta seed es destructiva (resetea el SUPER_ADMIN, borra el
   // calendario y los partidos de demo). En producción no corre salvo que se
   // pida explícitamente, por ejemplo para cargar el primer administrador en
@@ -1950,11 +1950,16 @@ async function main() {
   console.log('   3. Presioná "Generar Fixture Automático"');
 }
 
-main()
-  .catch((e) => {
-    console.error('❌ Seed error:', e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+// Runs on its own (`npm run db:seed`, `node dist/prisma/seed.js`). When another
+// script imports it (seed-demo-coloquio.ts) it only exports `main` and the
+// client, and the importer decides when to disconnect.
+if (require.main === module) {
+  main()
+    .catch((e) => {
+      console.error('❌ Seed error:', e);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

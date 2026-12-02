@@ -34,7 +34,8 @@
     "db:demo:reset": "node scripts/docker-dev.mjs demo --reset",
     "db:studio:docker": "node scripts/docker-dev.mjs studio",
     "admin:credenciales": "node scripts/docker-dev.mjs credenciales",
-    "admin:sync": "node scripts/docker-dev.mjs admin-sync"
+    "admin:sync": "node scripts/docker-dev.mjs admin-sync",
+    "db:demo:coloquio": "node scripts/docker-dev.mjs coloquio"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

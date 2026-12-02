@@ -36,9 +36,6 @@ import {
   VALORES,
 } from './survey-seed-data';
 
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
-
 const DIAS_HACIA_ATRAS = 10;
 const TAMANIO_LOTE = 25;
 
@@ -95,7 +92,7 @@ function pesoDe(valor: string, esInterior: boolean): number {
   return par ? par[esInterior ? 1 : 0] : 1;
 }
 
-async function asegurarPreguntas(campaignId: string) {
+async function asegurarPreguntas(prisma: PrismaClient, campaignId: string) {
   const existentes = await prisma.surveyOption.findMany({
     where: { question: { campaignId } },
     select: { valor: true },
@@ -130,7 +127,7 @@ async function asegurarPreguntas(campaignId: string) {
   return agregadas;
 }
 
-async function asegurarKpis() {
+async function asegurarKpis(prisma: PrismaClient) {
   let creados = 0;
   for (const kpi of KPIS_SEMILLA) {
     const existe = await prisma.surveyKpi.findFirst({
@@ -151,7 +148,7 @@ async function asegurarKpis() {
   return creados;
 }
 
-async function asegurarDestacados() {
+async function asegurarDestacados(prisma: PrismaClient) {
   let creados = 0;
   for (const destacado of DESTACADOS_SEMILLA) {
     const existe = await prisma.surveyHighlight.findFirst({
@@ -193,13 +190,20 @@ async function subirVersion(campaignId: string) {
   }
 }
 
-async function main() {
+/**
+ * Generates `cantidad` fake answers on the active campaign (or the newest
+ * draft). Exported so seed-demo-coloquio.ts can load them with its own client;
+ * from the command line `main` reads `--cantidad` and `--publicar`.
+ */
+export async function generarRespuestasDeEncuesta(
+  prisma: PrismaClient,
+  { cantidad, publicar }: { cantidad: number; publicar: boolean },
+): Promise<{ campaignId: string; total: number }> {
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
       'Este script genera respuestas inventadas: no se corre en producción.',
     );
   }
-  const { cantidad, publicar } = leerArgumentos();
 
   const campania =
     (await prisma.surveyCampaign.findFirst({
@@ -217,9 +221,9 @@ async function main() {
   }
   console.log(`📊 Campaña: "${campania.titulo}" (${campania.status})`);
 
-  const agregadas = await asegurarPreguntas(campania.id);
-  const kpisCreados = await asegurarKpis();
-  const destacadosCreados = await asegurarDestacados();
+  const agregadas = await asegurarPreguntas(prisma, campania.id);
+  const kpisCreados = await asegurarKpis(prisma);
+  const destacadosCreados = await asegurarDestacados(prisma);
   console.log(
     `  ✅ Preguntas de salud, educación y necesidades agregadas: ${agregadas} · KPIs creados: ${kpisCreados} · Destacados creados: ${destacadosCreados}`,
   );
@@ -339,15 +343,25 @@ async function main() {
   console.log(
     `  ✅ ${cantidad} respuestas de prueba generadas (la campaña tiene ${total}).`,
   );
-  console.log('\n👉 Abrí /admin/metricas para ver el panel.');
+  return { campaignId: campania.id, total };
 }
 
-main()
-  .catch((e) => {
-    console.error('❌', e instanceof Error ? e.message : e);
-    process.exit(1);
-  })
-  .finally(async () => {
+async function main() {
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
+  try {
+    await generarRespuestasDeEncuesta(prisma, leerArgumentos());
+    console.log('\n👉 Abrí /admin/metricas para ver el panel.');
+  } finally {
     await prisma.$disconnect();
     await pool.end();
+  }
+}
+
+// Only when run directly: importing the file must not generate answers.
+if (require.main === module) {
+  main().catch((e) => {
+    console.error('❌', e instanceof Error ? e.message : e);
+    process.exit(1);
   });
+}
