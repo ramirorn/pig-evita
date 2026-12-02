@@ -114,7 +114,7 @@ export const FORMOSA_GEOGRAPHY: Record<string, string[]> = {
  * su disciplina.
  */
 const ENCUESTA_BORRADOR = {
-  titulo: 'Encuesta de bienestar deportivo (borrador)',
+  titulo: 'Encuesta de bienestar deportivo',
   descripcion:
     'Es anónima: no se guarda tu nombre, tu DNI ni nada que permita saber que la contestaste vos. Contestá lo que sentís de verdad.',
   preguntas: [
