@@ -273,6 +273,11 @@ export interface Venue {
    * Nunca se usa cruda: pasa por `resolveVenueImageUrl`.
    */
   imageUrl: string | null;
+  /**
+   * Google Maps link for "Cómo llegar", or `null`. Never opened raw: it goes
+   * through `venueDirectionsUrl`, which only accepts Google Maps links.
+   */
+  mapsUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }

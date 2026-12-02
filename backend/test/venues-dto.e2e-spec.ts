@@ -92,6 +92,61 @@ describe('Sedes — validación del body (e2e)', () => {
     await alta({ ...BASE, latitude: -26.18, longitude: -58.17 }).expect(201);
   });
 
+  describe('mapsUrl — link de "Cómo llegar"', () => {
+    const POLICIAL =
+      'https://www.google.com/maps/place/Polideportivo+Club+Policial/@-26.169305,-58.2039082,63a/data=!4m6!3m5!1s0x945caf6ef615fe53:0xbf03c5ea30fdb7c5?entry=ttu';
+
+    it.each([
+      ['un link corto de la app', 'https://maps.app.goo.gl/Lu6wZoyQKkw7LkGU9'],
+      ['un link largo de Google Maps', POLICIAL],
+      ['maps.google.com', 'https://maps.google.com/?q=-26.17,-58.18'],
+      ['goo.gl/maps', 'https://goo.gl/maps/abc123'],
+      ['google.com.ar/maps', 'https://www.google.com.ar/maps/place/Formosa'],
+    ])('acepta %s', async (_caso, url) => {
+      const res = await alta({ ...BASE, mapsUrl: url }).expect(201);
+      expect(res.body.mapsUrl).toBe(url);
+    });
+
+    it('recorta los espacios de los bordes', async () => {
+      const res = await alta({
+        ...BASE,
+        mapsUrl: '  https://maps.app.goo.gl/Lu6wZoyQKkw7LkGU9 ',
+      }).expect(201);
+      expect(res.body.mapsUrl).toBe(
+        'https://maps.app.goo.gl/Lu6wZoyQKkw7LkGU9',
+      );
+    });
+
+    it.each([
+      ['http sin TLS', 'http://maps.app.goo.gl/Lu6wZoyQKkw7LkGU9'],
+      ['otro sitio', 'https://evil.example.com/maps/place/x'],
+      ['un dominio que imita a Google', 'https://google.com.evil.example/maps'],
+      ['google.com fuera de /maps', 'https://www.google.com/search?q=formosa'],
+      ['goo.gl fuera de /maps', 'https://goo.gl/abc123'],
+      ['credenciales embebidas', 'https://user:pass@maps.app.goo.gl/abc'],
+      ['un esquema peligroso', 'javascript:alert(1)'],
+      ['texto que no es URL', 'cerca de la plaza'],
+    ])('rechaza %s', async (_caso, url) => {
+      const res = await alta({ ...BASE, mapsUrl: url }).expect(400);
+      expect(JSON.stringify(res.body)).toContain('Google Maps');
+    });
+
+    it('el alta sin link sigue funcionando (comportamiento previo)', async () => {
+      const res = await alta(BASE).expect(201);
+      expect(res.body.mapsUrl).toBeUndefined();
+    });
+
+    it('en la edición, vacío o null quita el link', async () => {
+      for (const valor of ['', '   ', null]) {
+        const res = await request(app.getHttpServer())
+          .patch('/venues')
+          .send({ mapsUrl: valor })
+          .expect(200);
+        expect(res.body.mapsUrl).toBeNull();
+      }
+    });
+  });
+
   it('F-16: la edición también valida el rango', async () => {
     await request(app.getHttpServer())
       .patch('/venues')

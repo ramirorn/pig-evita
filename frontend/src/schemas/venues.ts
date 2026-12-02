@@ -3,6 +3,7 @@
 // ===========================================
 import { z } from 'zod';
 import { MAX_NOMBRE_LUGAR, MAX_DIRECCION, textoObligatorio } from './_helpers';
+import { GOOGLE_MAPS_LINK_MESSAGE, isGoogleMapsLink } from '@/lib/venues/venueMapsLink';
 
 // ==========================================
 // Venue Schemas
@@ -49,6 +50,13 @@ export const venueSchema = z.object({
       (val) => val === undefined || (val >= -180 && val <= 180),
       'La longitud debe estar entre -180 y 180',
     )
+    .optional(),
+  // "Cómo llegar": optional, only Google Maps links (same rule as the backend).
+  mapsUrl: z
+    .string()
+    .trim()
+    .max(2048, GOOGLE_MAPS_LINK_MESSAGE)
+    .refine((val) => val === '' || isGoogleMapsLink(val), GOOGLE_MAPS_LINK_MESSAGE)
     .optional(),
   isActive: z.boolean().default(true),
 });

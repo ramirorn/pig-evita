@@ -10,9 +10,16 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { ToBoolean } from '../../../common/transformers';
+import {
+  LinkDeGoogleMaps,
+  LinkVacioANull,
+  MAX_LARGO_LINK_MAPS,
+  MENSAJE_LINK_MAPS,
+} from '../maps-url';
 import { PaginationQueryDto, SortableBy } from '../../../common/dto';
 
 export class CreateVenueDto {
@@ -80,6 +87,18 @@ export class CreateVenueDto {
   @ToBoolean()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Link de Google Maps para "Cómo llegar". Vacío o null lo quita; sin link se busca por la dirección.',
+    example: 'https://maps.app.goo.gl/Lu6wZoyQKkw7LkGU9',
+    nullable: true,
+  })
+  @LinkVacioANull()
+  @IsOptional()
+  @MaxLength(MAX_LARGO_LINK_MAPS, { message: MENSAJE_LINK_MAPS })
+  @LinkDeGoogleMaps()
+  mapsUrl?: string | null;
 }
 
 /** `isActive` se hereda de `CreateVenueDto`, igual que el resto. */

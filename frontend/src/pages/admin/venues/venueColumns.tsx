@@ -5,6 +5,7 @@ import { Building2, ExternalLink, MapPin, MoreVertical, Pencil, Trash2, Users } 
 import type { Venue } from '@/types';
 import type { DataTableColumn } from '@/components/shared/DataTable';
 import { safeExternalUrl } from '@/lib/utils';
+import { isGoogleMapsLink } from '@/lib/venues/venueMapsLink';
 import { VenuePhoto } from '@/components/venues/VenuePhoto';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -121,10 +122,13 @@ export function createVenueColumns({ onEdit, onDelete }: VenueColumnActions): Da
       cell: (venue) => {
         // `address` y `locality` son texto libre del backend: si el helper
         // no puede armar una URL https limpia, el item del menú no se muestra.
-        const mapsUrl = safeExternalUrl(MAPS_SEARCH_BASE, {
-          api: '1',
-          query: `${venue.name} ${venue.address ?? ''} ${venue.locality ?? ''} Formosa`,
-        });
+        // The saved Google Maps link wins; without one, search the venue.
+        const mapsUrl = isGoogleMapsLink(venue.mapsUrl)
+          ? venue.mapsUrl
+          : safeExternalUrl(MAPS_SEARCH_BASE, {
+              api: '1',
+              query: `${venue.name} ${venue.address ?? ''} ${venue.locality ?? ''} Formosa`,
+            });
 
         return (
           <div className="flex items-center justify-end gap-1">

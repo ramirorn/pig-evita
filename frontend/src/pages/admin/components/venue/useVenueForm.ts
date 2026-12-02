@@ -32,6 +32,7 @@ function buildDefaultValues(initialData?: Venue): VenueFormValues {
     capacity: initialData?.capacity ?? undefined,
     latitude: initialData?.latitude ?? undefined,
     longitude: initialData?.longitude ?? undefined,
+    mapsUrl: initialData?.mapsUrl ?? '',
     isActive: initialData?.isActive ?? true,
   };
 }
@@ -79,6 +80,8 @@ export function useVenueForm({ initialData, onSuccess }: UseVenueFormOptions) {
         capacity: numeroOUndefined(values.capacity),
         latitude: numeroOUndefined(values.latitude),
         longitude: numeroOUndefined(values.longitude),
+        // Empty means "no link": it travels as null so an edit removes it.
+        mapsUrl: values.mapsUrl?.trim() || null,
       };
 
       // F-37: `isActive` sólo viaja en la edición. El alta nace activa y

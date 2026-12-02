@@ -82,6 +82,7 @@ export const ETIQUETAS_CAMPO: Readonly<Record<string, [Articulo, string]>> = {
   locality: ['la', 'localidad'],
   localityId: ['la', 'localidad'],
   longitude: ['la', 'longitud'],
+  mapsUrl: ['el', 'link de Google Maps'],
   maxAge: ['la', 'edad máxima'],
   maxBirthYear: ['el', 'año de nacimiento máximo'],
   maxLength: ['el', 'largo máximo'],

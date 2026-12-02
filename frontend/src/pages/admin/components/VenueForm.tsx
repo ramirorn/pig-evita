@@ -174,6 +174,35 @@ export function VenueForm({ initialData, onSuccess, onCancel }: VenueFormProps) 
           )}
         />
 
+        {/* Link de Google Maps ("Cómo llegar") */}
+        <FormField
+          control={form.control}
+          name="mapsUrl"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel className="text-xs font-semibold text-primary-900 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-primary-600" />
+                Link de Google Maps
+              </FormLabel>
+              <FormControl>
+                <Input
+                  type="url"
+                  inputMode="url"
+                  placeholder="Ej. https://maps.app.goo.gl/..."
+                  className="bg-white h-10"
+                  {...field}
+                  value={field.value ?? ''}
+                />
+              </FormControl>
+              <FormDescription className="text-xs">
+                Opcional. Es el destino de &quot;Cómo llegar&quot;: en Google Maps, abrí la sede, tocá
+                &quot;Compartir&quot; y pegá el link. Sin link, se busca la dirección.
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
         <VenueCoordinateFields form={form} />
 
         {/* Estado Activo */}

@@ -1307,6 +1307,7 @@ export async function main() {
       department: 'Formosa',
       locality: 'Formosa',
       capacity: 4500,
+      mapsUrl: 'https://maps.app.goo.gl/Lu6wZoyQKkw7LkGU9',
     },
     {
       id: '22222222-2222-2222-2222-222222222222',
@@ -1315,6 +1316,8 @@ export async function main() {
       department: 'Formosa',
       locality: 'Formosa',
       capacity: 1500,
+      mapsUrl:
+        'https://www.google.com/maps/place/Polideportivo+Club+Policial/@-26.169305,-58.2039082,63a,39.2y,307.39h,101.28t/data=!3m7!1e1!3m5!1sAQJuNNfpuV8T9A-OJ6C1FQ!2e0!6shttps:%2F%2Fstreetviewpixels-pa.clients6.google.com%2Fv1%2Fthumbnail%3Fcb_client%3Dmaps_sv.tactile%26w%3D900%26h%3D600%26pitch%3D-11.28203653089409%26panoid%3DAQJuNNfpuV8T9A-OJ6C1FQ%26yaw%3D307.3890536614961!7i16384!8i8192!4m6!3m5!1s0x945caf6ef615fe53:0xbf03c5ea30fdb7c5!8m2!3d-26.1687335!4d-58.204956!16s%2Fg%2F11cjhkz5pv?entry=ttu&g_ep=EgoyMDI2MTEzMC4wIKXMDSoASAFQAw%3D%3D',
     },
     {
       id: '33333333-3333-3333-3333-333333333333',
@@ -1323,6 +1326,7 @@ export async function main() {
       department: 'Formosa',
       locality: 'Formosa',
       capacity: 3000,
+      mapsUrl: 'https://maps.app.goo.gl/QtHLtjUQmeVkfty59',
     },
   ];
 
@@ -1331,6 +1335,12 @@ export async function main() {
       where: { id: v.id },
       update: {},
       create: v,
+    });
+    // An already seeded venue gets its Google Maps link only if it has none:
+    // a link the admin edited from the panel is kept.
+    await prisma.venue.updateMany({
+      where: { id: v.id, mapsUrl: null },
+      data: { mapsUrl: v.mapsUrl },
     });
   }
   console.log(`  ✅ ${venuesData.length} Sedes creadas`);

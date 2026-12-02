@@ -4,12 +4,9 @@
 import { Navigation, Users, CalendarDays } from 'lucide-react';
 import { Link } from 'react-router';
 import type { Venue } from '@/types';
-import { safeExternalUrl } from '@/lib/utils';
+import { venueDirectionsUrl } from '@/lib/venues/venueMapsLink';
 import { VenuePhoto } from '@/components/venues/VenuePhoto';
 import { LocalityChip } from '@/components/localityMap/LocalityChip';
-
-/** Base fija de Google Maps: nunca se arma con datos del backend. */
-const MAPS_SEARCH_BASE = 'https://maps.google.com/';
 
 interface VenueCardProps {
   venue: Venue;
@@ -25,11 +22,9 @@ interface VenueCardProps {
 }
 
 export function VenueCard({ venue, eventosProgramados }: VenueCardProps) {
-  // `address` y `locality` son texto libre del backend: si el helper no puede
-  // armar una URL https limpia, no se muestra el link.
-  const mapsUrl = safeExternalUrl(MAPS_SEARCH_BASE, {
-    q: `${venue.address ?? ''} ${venue.locality ?? ''} Formosa`,
-  });
+  // The saved Google Maps link, or a search for the address. `null` when no
+  // clean https URL can be built: then no link is shown.
+  const mapsUrl = venueDirectionsUrl(venue);
 
   // El departamento sólo se nombra aparte cuando difiere de la localidad (en las
   // tres sedes reales es Formosa/Formosa). La localidad va como chip hacia el mapa.

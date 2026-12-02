@@ -27,6 +27,8 @@ export interface CreateVenuePayload {
   longitude?: number;
   capacity?: number;
   isActive?: boolean;
+  /** Google Maps link for "Cómo llegar"; `null` means none. */
+  mapsUrl?: string | null;
 }
 
 /**

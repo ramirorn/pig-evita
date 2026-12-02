@@ -277,6 +277,7 @@ export const AUDIT_FIELD_LABELS: Readonly<Record<string, string>> = {
   locality: 'Localidad',
   localityId: 'Localidad',
   longitude: 'Longitud',
+  mapsUrl: 'Link de Google Maps',
   maxAge: 'Edad máxima',
   maxBirthYear: 'Año de nacimiento máximo',
   maximum: 'Valor máximo',

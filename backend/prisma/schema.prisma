@@ -398,6 +398,9 @@ model Venue {
   /// Clave del objeto en MinIO (prefijo `venues/`) de la foto principal. Nunca
   /// se expone: la API publica `imageUrl` (ver venue-image.util.ts).
   imageKey   String?  @map("image_key")
+  /// Link de Google Maps para "Cómo llegar" (sólo hosts de Google Maps, ver
+  /// maps-url.ts). Sin link, la tarjeta busca la dirección en Google Maps.
+  mapsUrl    String?  @map("maps_url")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 

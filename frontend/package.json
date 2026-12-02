@@ -27,7 +27,8 @@
     "check:all": "node scripts/run-checks.mjs",
     "geo:build": "node scripts/geo/build-geo.mjs",
     "preview": "vite preview",
-    "check:credentials": "node scripts/check-credentials.mjs"
+    "check:credentials": "node scripts/check-credentials.mjs",
+    "check:venue-maps": "node scripts/check-venue-maps.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
