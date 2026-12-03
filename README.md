@@ -16,18 +16,18 @@ Desarrollada para la **Secretaría de Deportes y Recreación Comunitaria de la P
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![Pruebas](https://img.shields.io/badge/pruebas-%2B1.500-2EA44F)
 
-[Inicio rápido](#-inicio-rápido) ·
-[Qué resuelve](#-el-problema-y-la-solución) ·
-[Cómo funciona](#-cómo-funciona-una-edición) ·
-[Arquitectura](#️-arquitectura) ·
-[Comandos](#-comandos-del-entorno-docker) ·
-[Documentación](#-documentación)
+[Inicio rápido](#inicio-rápido) ·
+[Qué resuelve](#el-problema-y-la-solución) ·
+[Cómo funciona](#cómo-funciona-una-edición) ·
+[Arquitectura](#arquitectura) ·
+[Comandos](#comandos-del-entorno-docker) ·
+[Documentación](#documentación)
 
 </div>
 
 ---
 
-## ⚡ Inicio rápido
+## Inicio rápido
 
 Con **Node.js 18+** y **Docker Desktop** (o Docker Engine con `docker compose`) en marcha. No hace falta `npm install`.
 
@@ -45,11 +45,11 @@ npm run setup
 | Contraseña | `npm run admin:credenciales` (desde `backend/`) |
 
 > [!TIP]
-> Para la presentación, `npm run db:demo:coloquio` carga el juego de datos completo: más de 1.000 deportistas en el mapa, 540 respuestas de encuesta y noticias oficiales. **Borra todo antes de cargar.** Ver [Comandos](#-comandos-del-entorno-docker).
+> Para la presentación, `npm run db:demo:coloquio` carga el juego de datos completo: más de 1.000 deportistas en el mapa, 540 respuestas de encuesta y noticias oficiales. **Borra todo antes de cargar.** Ver [Comandos](#comandos-del-entorno-docker).
 
 ---
 
-## 🎯 El problema y la solución
+## El problema y la solución
 
 Los **Juegos Evita Formoseños** son la principal competencia deportiva provincial para niños, niñas y jóvenes. En la edición 2025 reunieron **22.810 participantes** en todas sus etapas y **6.879 en las finales provinciales**, en más de **40 disciplinas**, a lo largo de los **9 departamentos** de la provincia.
 
@@ -69,7 +69,7 @@ Toda esa gestión se apoyaba en **planillas impresas y hojas de cálculo aislada
 
 ---
 
-## 🧩 Qué hace la plataforma
+## Qué hace la plataforma
 
 La aplicación tiene dos caras: un **portal público** sin registro y un **panel de gestión** con acceso por roles.
 
@@ -105,7 +105,7 @@ La aplicación tiene dos caras: un **portal público** sin registro y un **panel
 
 ---
 
-## 🔄 Cómo funciona una edición
+## Cómo funciona una edición
 
 Toda la información se carga **una sola vez**, se valida según las reglas del torneo y queda disponible para cada actor según sus permisos.
 
@@ -159,7 +159,7 @@ El servidor valida cada regla de la competencia, así que un error no depende de
 
 ---
 
-## 👥 Roles y permisos
+## Roles y permisos
 
 Cada usuario tiene **un único rol** y, si es territorial, opera solo sobre su departamento o zona. «Propio» significa *solo dentro de su territorio*.
 
@@ -179,14 +179,14 @@ Cada usuario tiene **un único rol** y, si es territorial, opera solo sobre su d
 | Consultar la auditoría | ✅ | ✅ | — | — | — | — |
 
 > [!NOTE]
-> Los roles **Entrenador** y **Operador de mesa** existen en el modelo pero todavía no tienen funciones asignadas. La matriz completa está en el [white paper](#-documentación) (Anexo B) y en [`documentacion/documentation.md`](documentacion/documentation.md).
+> Los roles **Entrenador** y **Operador de mesa** existen en el modelo pero todavía no tienen funciones asignadas. La matriz completa está en el [white paper](#documentación) (Anexo B) y en [`documentacion/documentation.md`](documentacion/documentation.md).
 
 > [!IMPORTANT]
 > **Un usuario por persona.** El sistema mantiene una sola sesión por cuenta: si dos personas entran con la misma, la segunda cierra la sesión de la primera ("Cerramos tu sesión por seguridad") y queda registrado en la auditoría. El admin crea una cuenta para cada persona en **Panel → Usuarios** (`/admin/usuarios`).
 
 ---
 
-## 🏗️ Arquitectura
+## Arquitectura
 
 Arquitectura cliente-servidor en tres capas, empaquetada en contenedores. El navegador solo habla con **nginx**, que sirve la SPA y deriva `/api` a la API; los servicios de datos quedan en la red interna.
 
@@ -273,7 +273,7 @@ sequenceDiagram
 
 ---
 
-## 🔐 Seguridad y datos personales
+## Seguridad y datos personales
 
 Los datos involucran a **menores de edad**, alcanzados por la **Ley N.° 25.326** de Protección de los Datos Personales.
 
@@ -288,7 +288,7 @@ Los datos involucran a **menores de edad**, alcanzados por la **Ley N.° 25.326*
 
 ---
 
-## 🐳 Comandos del entorno Docker
+## Comandos del entorno Docker
 
 Todos se corren desde `backend/`.
 
@@ -356,7 +356,7 @@ Los puertos se publican solo en `127.0.0.1` (variable `BIND_HOST`).
 
 ---
 
-## 🛠️ Desarrollo sin Docker
+## Desarrollo sin Docker
 
 Para trabajar en el código con recarga en caliente. Los servicios de datos se levantan con su propio compose y la API y la web corren en tu máquina.
 
@@ -391,7 +391,7 @@ npm run dev
 
 ---
 
-## 🧪 Calidad y pruebas
+## Calidad y pruebas
 
 Más de **1.500 pruebas automatizadas**, que corren en cada cambio en GitHub Actions.
 
@@ -412,7 +412,7 @@ flowchart LR
 
 ---
 
-## 📁 Estructura del repositorio
+## Estructura del repositorio
 
 ```text
 .
@@ -434,7 +434,7 @@ flowchart LR
 
 ---
 
-## 📚 Documentación
+## Documentación
 
 | Documento | Contenido |
 | --- | --- |
@@ -448,7 +448,7 @@ flowchart LR
 
 ---
 
-## 🗺️ Estado y hoja de ruta
+## Estado y hoja de ruta
 
 El proyecto es un **producto mínimo viable funcional en entorno local**. Todos los módulos están implementados y probados; falta el despliegue en el servidor provincial.
 
@@ -475,7 +475,7 @@ timeline
 
 ---
 
-## 👥 Equipo
+## Equipo
 
 Trabajo Final Integrador de **Práctica Profesional III** — Tecnicatura Superior en Desarrollo de Software Multiplataforma, **Instituto Politécnico Formosa** (2026).
 
