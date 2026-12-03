@@ -2,7 +2,7 @@
 # ===========================================
 # Juegos Evita — frontend (build de Vite servido por nginx)
 # ===========================================
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 ENV npm_config_update_notifier=false npm_config_fund=false npm_config_audit=false
 COPY package*.json ./
