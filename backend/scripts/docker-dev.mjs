@@ -380,7 +380,7 @@ function printSummary(env, { showPassword = false } = {}) {
   const email = env.SEED_ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL;
   step('Cómo entrar');
   info(`Web:         http://localhost:${webPort}`);
-  info(`Panel:       http://localhost:${webPort}/login`);
+  info(`Panel:       http://localhost:${webPort}/admin/login`);
   info(`Usuario:     ${email}`);
   if (showPassword) {
     info(`Contraseña:  ${env.SEED_ADMIN_PASSWORD}`);
@@ -586,7 +586,7 @@ async function cmdCredenciales() {
   const email = env.SEED_ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL;
   step('Credenciales del panel (stack Docker local)');
   info(
-    `Panel:       http://localhost:${publishedPort('frontend', 80) ?? '8080'}/login`,
+    `Panel:       http://localhost:${publishedPort('frontend', 80) ?? '8080'}/admin/login`,
   );
   info(`Usuario:     ${email}`);
   info(`Contraseña:  ${env.SEED_ADMIN_PASSWORD}`);
