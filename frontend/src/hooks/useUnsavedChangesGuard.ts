@@ -5,10 +5,9 @@
 // Dos salidas distintas, dos mecanismos:
 //
 //   · **Dentro de la app** (menú lateral, un link, el botón atrás): `useBlocker`
-//     de react-router frena la navegación y se pregunta con `window.confirm`.
-//     Es el mismo patrón que el `unstable_usePrompt` de react-router, y el
-//     proyecto no tiene un diálogo de confirmación genérico (sólo el de
-//     eliminar, con textos y colores de borrado).
+//     de react-router frena la navegación y se pregunta con un modal de la
+//     plataforma (`UnsavedChangesDialog`, montado una sola vez en App.tsx),
+//     a través de `lib/leaveConfirmation.ts`.
 //   · **Fuera de la app** (cerrar la pestaña, F5, escribir otra URL):
 //     `beforeunload`. El navegador muestra su propio cartel; el texto no se
 //     puede elegir.
@@ -25,6 +24,7 @@
 import { useCallback, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { useBlocker, type BlockerFunction } from 'react-router';
 import { onSessionExpired } from '@/api/client';
+import { pedirConfirmacionDeSalida } from '@/lib/leaveConfirmation';
 
 interface AvisoDeSalida {
   /** `true` mientras haya algo cargado que todavía no se envió. */
@@ -99,15 +99,18 @@ export function useUnsavedChangesGuard({ when, message }: AvisoDeSalida): void {
   );
   const blocker = useBlocker(debeBloquear);
 
+  // La pregunta la muestra `UnsavedChangesDialog` (montado en App.tsx). Si el
+  // bloqueo se suelta por otro lado (se enviaron los cambios, se desmontó la
+  // pantalla), el cleanup cierra el modal sin salir ni quedarse.
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
-    if (window.confirm(mensaje)) {
+    return pedirConfirmacionDeSalida({
+      mensaje,
       // Igual que `unstable_usePrompt`: se deja salir en el próximo tick, ya
       // fuera del ciclo en que el router informó el bloqueo.
-      setTimeout(blocker.proceed, 0);
-    } else {
-      blocker.reset();
-    }
+      alSalir: () => setTimeout(blocker.proceed, 0),
+      alQuedarse: () => blocker.reset(),
+    });
   }, [blocker, mensaje]);
 
   // Si los cambios se enviaron mientras la navegación esperaba, se suelta.

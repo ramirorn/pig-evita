@@ -28,7 +28,8 @@
     "geo:build": "node scripts/geo/build-geo.mjs",
     "preview": "vite preview",
     "check:credentials": "node scripts/check-credentials.mjs",
-    "check:venue-maps": "node scripts/check-venue-maps.mjs"
+    "check:venue-maps": "node scripts/check-venue-maps.mjs",
+    "check:leave-confirmation": "node scripts/check-leave-confirmation.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

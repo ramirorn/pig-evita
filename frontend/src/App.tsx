@@ -4,6 +4,7 @@ import { AuthProvider } from '@/store/auth.store';
 import { router } from '@/router';
 import { Toaster } from '@/components/ui/sonner';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { UnsavedChangesDialog } from '@/components/shared/UnsavedChangesDialog';
 // El cliente vive en su propio módulo para que el store de auth pueda vaciar la
 // cache en el logout (ver lib/queryClient.ts).
 import { queryClient } from '@/lib/queryClient';
@@ -18,6 +19,8 @@ function App() {
         <AuthProvider>
           <RouterProvider router={router} />
           <Toaster position="top-right" richColors />
+          {/* "Leave without sending?" for forms with unsent changes. */}
+          <UnsavedChangesDialog />
         </AuthProvider>
       </QueryClientProvider>
     </ErrorBoundary>
