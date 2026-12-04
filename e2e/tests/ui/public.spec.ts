@@ -4,7 +4,7 @@ import { Page } from '@playwright/test';
 import { expect, relevantes, sinDesbordeHorizontal, test } from '../../lib/ui';
 
 const PAGINAS: Array<{ ruta: string; nombre: string; texto: RegExp }> = [
-  { ruta: '/', nombre: 'inicio', texto: /Juegos Evita Formoseños 2026/ },
+  { ruta: '/', nombre: 'inicio', texto: /^Juegos Evita Formoseños$/ },
   { ruta: '/disciplinas', nombre: 'disciplinas', texto: /Disciplinas Deportivas/ },
   { ruta: '/noticias', nombre: 'noticias', texto: /Actualidad de los Juegos Evita/ },
   { ruta: '/calendario', nombre: 'calendario', texto: /Calendario de Eventos/ },

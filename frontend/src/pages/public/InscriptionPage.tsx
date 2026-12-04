@@ -61,7 +61,7 @@ export function InscriptionPage() {
                 Juegos Evita Formoseños
               </span>
               <span className="type-eyebrow text-accent-700 tracking-widest block leading-tight">
-                Inscripciones 2026
+                Inscripciones
               </span>
             </div>
           </Link>

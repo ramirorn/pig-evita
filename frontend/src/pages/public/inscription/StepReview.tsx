@@ -140,7 +140,7 @@ export function StepReview({
           checked={termsAccepted}
           onCheckedChange={setTermsAccepted}
           labelClassName="text-xs leading-relaxed text-primary-800"
-          label="Declaro bajo juramento que los datos ingresados son verídicos y corresponden al participante. Acepto el reglamento general y normativas de los Juegos Evita Formoseños 2026."
+          label="Declaro bajo juramento que los datos ingresados son verídicos y corresponden al participante. Acepto el reglamento general y normativas de los Juegos Evita Formoseños."
         />
       </div>
 

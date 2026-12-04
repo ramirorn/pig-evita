@@ -164,7 +164,7 @@ export function StepTeamReview({ wizard }: { wizard: TeamInscriptionWizard }) {
             <>
               Declaro bajo juramento que los datos de los {wizard.integrantes.length} integrantes son
               verídicos y que cuento con la autorización de sus responsables. Acepto el reglamento
-              general y las normativas de los Juegos Evita Formoseños 2026.
+              general y las normativas de los Juegos Evita Formoseños.
             </>
           }
         />
