@@ -50,16 +50,13 @@ export function HomeHero() {
         <div className="pt-6 text-center md:w-[55%] md:pt-0 md:text-left">
           <h1 className={cn('type-display mb-8 text-white', ENTRADA_BASE, estado)}>
             Juegos Evita <br className="hidden md:block" />
-            {/* El espacio explícito no es opcional: JSX descarta el salto de
-                línea entre dos elementos adyacentes, así que sin él el titular
-                se lee y se copia como "Formoseños2026". El `pr` en `em` suma
-                encima la compensación óptica de la itálica —que se inclina
-                hacia el 2— y escala con el tamaño de fuente, que cambia entre
-                mobile y escritorio. */}
+            {/* Sin año: la plataforma sirve para todas las ediciones. El `pr`
+                en `em` compensa la itálica, que se inclina hacia la derecha,
+                y escala con el tamaño de fuente (cambia entre mobile y
+                escritorio). */}
             <span className="pr-[0.08em] font-black text-accent-500 italic drop-shadow-sm">
               Formoseños
-            </span>{' '}
-            <span className="font-light text-celeste-200">2026</span>
+            </span>
           </h1>
 
           <p className={cn('mb-10 max-w-xl text-lg leading-relaxed text-celeste-100 delay-150', ENTRADA_BASE, estado)}>
