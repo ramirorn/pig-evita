@@ -1860,6 +1860,17 @@ export async function main() {
   // original hay que eliminar la campaña (sólo se puede si todavía no tiene
   // respuestas) y correr el seed de nuevo.
   const anioEncuesta = new Date().getFullYear();
+  // Until 2026-12 the seed title ended in " (borrador)", which showed up in the
+  // metrics presentation. A base seeded back then still has that title: it is
+  // the same campaign, so it is renamed instead of creating a second one.
+  // Only that exact title is touched: a title edited from the panel is kept.
+  await prisma.surveyCampaign.updateMany({
+    where: {
+      titulo: 'Encuesta de bienestar deportivo (borrador)',
+      anio: anioEncuesta,
+    },
+    data: { titulo: ENCUESTA_BORRADOR.titulo },
+  });
   const encuestaExistente = await prisma.surveyCampaign.findFirst({
     where: { titulo: ENCUESTA_BORRADOR.titulo, anio: anioEncuesta },
     select: { id: true },
